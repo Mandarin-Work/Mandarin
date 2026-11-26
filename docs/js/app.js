@@ -29,13 +29,14 @@ import * as T from './team.js';
 import * as SL from './shiftlog.js';
 import * as SW from './swaplog.js';
 import * as MOOD from './moods.js';
+import * as CLOUD from './cloudparts.js';
 import * as MV from './month-ui.js';
 import * as TV from './team-ui.js';
 import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Mandarin on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://amaerys.github.io/citrus-maxima/';
@@ -78,6 +79,8 @@ function renderUpdate() {
   document.body.append(bar);
 }
 async function boot() {
+  await store.init().catch(e => console.warn('device store', e));   // IndexedDB's copy (two slots, other tabs) before the first screen
+  G.loadSeen(Object.keys(S().rotas || {}).length > 0 && !store.needsMerge());   // which Drive files this device already holds
   applyTheme(); watchSheets();
   rt.rotaMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   for (const b of document.querySelectorAll('nav.tabs button')) b.addEventListener('click', () => go(b.dataset.view));
@@ -131,11 +134,11 @@ async function boot() {
   // keep fresh: a cheap changes check when the app comes back (one request if nothing moved), every few minutes while open,
   // and save right away when it goes to the background
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { flushRemoteSave(); return; }
+    if (document.visibilityState === 'hidden') { store.flushDevice(); flushRemoteSave(); return; }
     if (G.isSignedIn() && Date.now() - (S().google.lastSync || 0) > 2 * 60000) refreshAll(false);
     render();
   });
-  window.addEventListener('pagehide', flushRemoteSave);
+  window.addEventListener('pagehide', () => { store.flushDevice(); flushRemoteSave(); });
   setInterval(() => { if (document.visibilityState === 'visible' && G.isSignedIn() && rt.online && Date.now() - (S().google.lastSync || 0) > 5 * 60000) refreshAll(false); }, 60000);
   renderSync();
 }
@@ -292,21 +295,53 @@ const comparable = (s) => G.fingerprint(stripForRemote(s || {}), ['updatedAt']);
 
 /** Read state.json and merge it in. Writes back only if the merged copy holds something Drive doesn't. */
 async function pullState(fromConflict = false) {
-  const remote = await G.loadRemoteState(S().settings.driveFolder);
-  if (!remote) { store.merged(); scheduleRemoteSave(); return false; }
-  if (!remote.rotas || typeof remote.rotas !== 'object') throw new Error('state.json on Drive is unreadable — kept your copy (backups are in hub/mandarin/backups)');
+  const got = await G.loadRemoteState(S().settings.driveFolder, { all: store.needsMerge() });
+  if (!got) { store.merged(); scheduleRemoteSave(); return false; }
+  if (got._unchanged && !fromConflict && !store.needsMerge()) return false;
+  if (got._unchanged) { store.merged(); return false; }
+  const { _partial: partial, _salvaged: salvaged, _layout: layout, ...remote } = got;
+  if (!remote.rotas || typeof remote.rotas !== 'object') throw new Error('state.json on Drive is unreadable — kept your copy (backups are in your Mandarin folder › backups)');
+  if (layout < 2) scheduleRemoteSave();   // a Drive copy from before the split: the next save writes core + parts
   // same content, or the same edit time (this copy already holds that save; device-only tweaks don't bump the time,
   // and two devices must never bounce those back and forth)
   // (after a conflict the merge always runs: someone else's save is known to be missing here)
   const force = fromConflict || store.needsMerge(); store.merged();
   if ((!force && (remote.updatedAt || 0) === (S().updatedAt || 0)) || comparable(remote) === comparable(S())) return false;
-  const merged = mergeStates(S(), remote);
+  let merged = mergeStates(S(), remote);
+  // mass-delete stop (cloud model): a pull that would remove 25 or more records and a fifth of them at once asks first
+  const had = CLOUD.recordCount(S()), lost = had - CLOUD.recordCount(merged);
+  if (lost >= 25 && lost / Math.max(1, had) >= 0.2) {
+    const keep = await massDeleteAsk(S(), merged, lost);
+    if (keep) merged = keep;
+  }
   // a merge that holds something Drive doesn't is a new version: one past both, so every other device sees it as new
   merged.updatedAt = Math.max(S().updatedAt || 0, remote.updatedAt || 0) + (comparable({ ...merged, updatedAt: 0 }) !== comparable({ ...remote, updatedAt: 0 }) ? 1 : 0);
   store.replaceState(merged);
-  if (comparable(merged) !== comparable(remote)) { if (fromConflict) rt.saveDirty = true; else scheduleRemoteSave(); }
+  if (partial || comparable(merged) !== comparable(remote)) { if (fromConflict) rt.saveDirty = true; else scheduleRemoteSave(); }   // unchanged files are never uploaded again (fingerprints)
   rt.lastPull = Date.now();
   return true;
+}
+
+/** Another device removed a lot at once: keep a Drive copy first, then ask. → the state to keep (records brought back) or null. */
+function massDeleteAsk(before, merged, lost) {
+  G.backupBefore(S().settings.driveFolder, stripForRemote(before), 'mass-delete').catch(e => console.warn('backup before mass delete', e.message));
+  return new Promise((resolve) => {
+    let done = false, ui = null; const finish = (v) => { if (done) return; done = true; ui?.close(); resolve(v); };
+    const bringBack = () => {
+      // every removed record comes back with a fresh edit time, so it beats the tombstone on every device too
+      const t = store.clock(merged); let st = { ...merged, deleted: { ...(merged.deleted || {}) } };
+      for (const coll of CLOUD.COLLS) {
+        const a = before[coll] || {}, b = { ...(st[coll] || {}) }, pre = coll === 'rotas' ? 'rota' : store.RECORD_MAPS[coll];
+        for (const [k, v] of Object.entries(a)) if (!(k in b)) { b[k] = coll === 'rotas' ? { ...v, importedAt: new Date(t).toISOString() } : { ...v, at: t }; delete st.deleted[`${pre}:${k}`]; }
+        st[coll] = b;
+      }
+      toast(`Brought back ${lost} item${lost === 1 ? '' : 's'}`, 'ok'); finish(st);
+    };
+    ui = sheet([h('h2', {}, `Another device removed ${lost} items`),
+      h('p', { class: 'small' }, 'That is a lot at once, so Mandarin is asking before it removes them here too. A copy of everything is already on your Drive (backups).'),
+      h('div', { class: 'row', style: { gap: '8px', marginTop: '12px' } }, h('button', { class: 'btn primary grow', onClick: bringBack }, 'Bring them back'), h('button', { class: 'btn grow', onClick: () => finish(null) }, 'Keep them removed'))]);
+    const mo = new MutationObserver(() => { if (!ui.box.isConnected) { mo.disconnect(); finish(null); } }); mo.observe(document.body, { childList: true });   // closed any other way: keep them removed
+  });
 }
 
 // where Mandarin listens in the changes feed (persisted, so the first sync after a reload can be incremental too)
@@ -389,7 +424,7 @@ function classifyChanges(changes, w) {
     if (roots.has(c.id) && (c.removed || c.trashed || !(c.parents || []).length)) { G.forgetFolders(); return null; }   // one of our folders vanished: rebuild
     const par = c.parents || [];
     if (par.includes(w.rotas) || knownRotas.has(c.id)) plan.rotas = true;
-    if (par.includes(w.me) && c.name === 'state.json' && (c.props?.rev || '') !== G.seenStateRev()) plan.state = true;
+    if (par.includes(w.me) && (c.name === 'state.json' || G.isPart(c.name)) && (c.props?.rev || '') !== G.seenRev(c.name)) plan.state = true;
     // the files Mandarin reads: the Claude inbox, Citrus's plan (and its state, for the read-only contact cards)
     if ((w.claude && par.includes(w.claude) && c.name === 'status.json') || (w.citrus && par.includes(w.citrus) && c.name === 'plan.json')) plan.hub = true;
     if (par.includes(w.hub) && c.mimeType === 'application/vnd.google-apps.folder' && (c.name === 'claude' || c.name === 'citrus' || c.name === 'clementine') && c.id !== w.claude && c.id !== w.citrus) return null;   // a folder Mandarin reads appeared: full pass
