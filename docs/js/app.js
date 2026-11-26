@@ -35,7 +35,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Mandarin on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://amaerys.github.io/citrus-maxima/';
@@ -59,6 +59,24 @@ const $ = (s, el = document) => el.querySelector(s);
 const S = () => store.get();
 
 // ---------------- boot ----------------
+// ── updates: a new version downloads in the background, verified whole, and waits; one tap on the banner switches to it
+// (never a reload in the middle of something). The app checks for one when it comes back to the screen.
+function watchUpdates(reg) {
+  const offer = (w) => { if (!w || !navigator.serviceWorker.controller) return; rt.updateReady = w; renderUpdate(); };
+  if (reg.waiting) offer(reg.waiting);
+  reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (rt.updateTapped && !reloading) { reloading = true; location.reload(); } });
+}
+function renderUpdate() {
+  document.querySelector('.update-bar')?.remove();
+  if (!rt.updateReady) return;
+  const bar = h('div', { class: 'update-bar', role: 'status' }, h('span', {}, 'A new version of Mandarin is ready.'),
+    h('button', { class: 'btn sm primary', onClick: async () => { rt.updateTapped = true; if (rt.saveDirty && G.isSignedIn()) await saveStateNow().catch(() => {}); rt.updateReady.postMessage('SKIP_WAITING'); } }, 'Update'),
+    h('button', { class: 'btn sm ghost', 'aria-label': 'Later', onClick: () => bar.remove() }, 'Later'));
+  document.body.append(bar);
+}
 async function boot() {
   applyTheme(); watchSheets();
   rt.rotaMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -89,16 +107,19 @@ async function boot() {
   store.subscribe(() => { render(); publishSoon(); });
   store.onRemoteSync(scheduleRemoteSave);
   loadCachedEvents();
+  const back = await G.takeRedirect().catch(e => ({ ok: false, message: e.message }));   // back from Google's own sign-in page: before the address is read
   handleIncoming();
   const hashView = location.hash.replace('#', '');
   if (!rt.view || rt.view === 'today') show(hashView || CZ.custom(S()).start);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => takeSharedFiles()).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then((reg) => { takeSharedFiles(); watchUpdates(reg); }).catch(() => {});
+  if (back) toast(back.ok ? 'Signed in' : back.message, back.ok ? 'ok' : 'err');
   const cid = S().settings.clientId;
   G.onAuthChange(() => { renderSync(); render(); });
+  G.onLateToken(() => { toast('Signed in', 'ok'); refreshAll(true); });   // Google answered after reporting its window closed (phones)
   G.renewOnTap(() => { render(); refreshAll(false); });   // the hourly token renews on your next tap (phones only allow Google's window inside a tap)
   if (cid && rt.online) {
     try { await G.init(cid); } catch (e) { console.warn(e); }
-    if (G.isSignedIn()) refreshAll(false);
+    if (G.isSignedIn()) refreshAll(back?.ok);
     else if (G.wasSignedIn()) { G.auth.needsSignIn = true; render(); }
   }
   navigator.storage?.persist?.().then(ok => { rt.storagePersisted = ok; }).catch(() => {});
@@ -186,13 +207,14 @@ function go(view, part) {
   show(view);
   if (view === 'month' && part === 'leave') setTimeout(() => XU.leaveSheet(), 50);
 }
-function show(view) {
+function show(view, { pop = false } = {}) {
   view = OLD[view] || view;
   if (!VIEWS.includes(view)) view = 'today';
-  rt.view = view;
+  const prev = rt.shown; rt.view = view; rt.shown = view;
   for (const s of document.querySelectorAll('section.view')) s.classList.toggle('active', s.id === `view-${view}`);
   for (const b of document.querySelectorAll('nav.tabs button')) { b.classList.toggle('active', b.dataset.view === view); if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
-  history.replaceState(null, '', `#${view}`);
+  // each tab you move to is a step Back can undo (Galen 7.1.0); the first screen replaces the entry it opened on
+  if (!pop) { if (prev && prev !== view && !topSheet()) history.pushState({ mView: view }, '', `#${view}`); else history.replaceState({ ...(history.state || {}), mView: view }, '', `#${view}`); }
   render();
   window.scrollTo(0, 0);
 }
@@ -235,9 +257,14 @@ function renderSync() {
 // read it — otherwise Mandarin pulls, merges and writes the merged copy. Drive answers "anything new?" through its changes
 // feed, so a sync where nothing moved is a single request; only what changed is read again.
 let saveTimer = null, saving = null;
+// "Waiting to send to Drive" survives closing the app (Zest/Autolime): an edit made in the 2.5 s before closing would
+// otherwise never reach Drive, because the changes feed reports nothing new and the next sync skips the save.
+const DIRTY_KEY = 'mandarin.dirty';
+function markDirty(on) { rt.saveDirty = on; try { on ? localStorage.setItem(DIRTY_KEY, '1') : localStorage.removeItem(DIRTY_KEY); } catch {} }
+try { if (localStorage.getItem(DIRTY_KEY)) rt.saveDirty = true; } catch {}
 function scheduleRemoteSave() {
   if (!G.wasSignedIn()) return;
-  rt.saveDirty = true;
+  markDirty(true);
   clearTimeout(saveTimer);
   if (!G.isSignedIn() || !rt.online) return;   // stays dirty: the next sync saves it
   saveTimer = setTimeout(() => saveStateNow().catch(e => console.warn('remote save failed', e.message)), 2500);
@@ -255,7 +282,7 @@ async function saveStateNow() {
       await pullState(true);                                   // someone else saved first: take theirs in, then write the union
       try { await G.saveRemoteState(root, stripForRemote(S()), { force: true }); } catch (e2) { rt.saveDirty = true; throw e2; }
     }
-    rt.lastSave = Date.now();
+    rt.lastSave = Date.now(); if (!rt.saveDirty) markDirty(false);
   })().finally(() => { saving = null; });
   return saving;
 }
@@ -678,7 +705,8 @@ function watchSheets() {
   }).observe(document.body, { childList: true });
   addEventListener('popstate', () => {
     if (sheetSelfBack) { sheetSelfBack = false; sheetGuard = false; if (topSheet()) { history.pushState({ mSheet: 1 }, '', location.href); sheetGuard = true; } return; }
-    sheetGuard = false; const bg = topSheet(); if (bg) { bg.remove(); if (topSheet()) { history.pushState({ mSheet: 1 }, '', location.href); sheetGuard = true; } }
+    sheetGuard = false; const bg = topSheet(); if (bg) { bg.remove(); if (topSheet()) { history.pushState({ mSheet: 1 }, '', location.href); sheetGuard = true; } return; }
+    const v = history.state?.mView || location.hash.slice(1); if (v && v !== rt.view && VIEWS.includes(OLD[v] || v)) show(v, { pop: true });   // Back between tabs
   });
   // keep Tab inside the top sheet
   document.addEventListener('keydown', (e) => {

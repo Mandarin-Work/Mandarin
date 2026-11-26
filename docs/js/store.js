@@ -235,13 +235,16 @@ export function onRemoteSync(fn) { syncHook = fn; }
 
 // ════════════════════════════════════════ one clock for every edit time
 /** The highest edit time or tombstone this device has seen (its own and every merged copy). */
-const seenCache = new WeakMap();
+const seenCache = new WeakMap(), FUTURE_MS = 86400000;
+const PREFIX_COLL = Object.fromEntries(Object.entries(RECORD_MAPS).map(([c, p]) => [p, c]));
 export function highestSeen(s) {
   if (!isObj(s)) return 0; if (seenCache.has(s)) return seenCache.get(s);
-  let hi = num(s.updatedAt, 0);
-  for (const coll of Object.keys(RECORD_MAPS)) for (const v of Object.values(s[coll] || {})) if (isObj(v)) hi = Math.max(hi, num(v.at, 0), num(v.at2, 0));
-  for (const t of Object.values(s.deleted || {})) hi = Math.max(hi, num(t, 0));
-  for (const t of Object.values(s.stamps || {})) hi = Math.max(hi, num(t, 0));
+  // a stamp more than a day ahead came from a phone with a wrong clock: it never drags the shared clock forward (Orange 9.3.0)
+  const cap = Date.now() + FUTURE_MS, ok = (t) => { t = num(t, 0); return t <= cap ? t : 0; };
+  let hi = ok(s.updatedAt);
+  for (const coll of Object.keys(RECORD_MAPS)) for (const v of Object.values(s[coll] || {})) if (isObj(v)) hi = Math.max(hi, ok(v.at), ok(v.at2));
+  for (const t of Object.values(s.deleted || {})) hi = Math.max(hi, ok(t));
+  for (const t of Object.values(s.stamps || {})) hi = Math.max(hi, ok(t));
   seenCache.set(s, hi); return hi;
 }
 /** A hybrid clock: real time, but never earlier than anything already seen, so a device whose clock is behind still writes
@@ -250,17 +253,21 @@ export function clock(s = state) { return Math.max(Date.now(), highestSeen(s) + 
 // Every record or tombstone that a change wrote gets an edit time past everything seen, whoever wrote the `at`.
 function clockChanges(prev, next) {
   if (!prev || !next) return;
-  const hi = highestSeen(prev); if (Date.now() > hi) return;   // the real clock is already ahead: nothing to fix
-  const t = hi + 1;
+  const hi = highestSeen(prev), t = Math.max(Date.now(), hi + 1);
   for (const coll of Object.keys(RECORD_MAPS)) {
     const a = prev[coll] || {}, b = next[coll]; if (!b || a === b) continue;
     let m = null;
-    for (const [k, v] of Object.entries(b)) if (isObj(v) && v !== a[k] && num(v.at, 0) <= hi) (m ||= { ...b })[k] = { ...v, at: t, ...(v.at2 ? { at2: t } : {}) };
+    for (const [k, v] of Object.entries(b)) {
+      if (!isObj(v) || v === a[k]) continue;
+      // an edit is always stamped after the version it replaces, even one a fast-clocked phone stamped days ahead (Orange 9.3.0)
+      const floor = Math.max(hi, isObj(a[k]) ? num(a[k].at, 0) : 0);
+      if (num(v.at, 0) <= floor) { const tt = Math.max(t, floor + 1); (m ||= { ...b })[k] = { ...v, at: tt, ...(v.at2 ? { at2: tt } : {}) }; }
+    }
     if (m) next[coll] = m;
   }
   if (next.deleted && next.deleted !== prev.deleted) {
     let d = null; const pd = prev.deleted || {};
-    for (const [k, v] of Object.entries(next.deleted)) if (v !== pd[k] && num(v, 0) <= hi) (d ||= { ...next.deleted })[k] = t;
+    for (const [k, v] of Object.entries(next.deleted)) { if (v === pd[k]) continue; const floor = Math.max(hi, recordAt(prev, k)); if (num(v, 0) <= floor) (d ||= { ...next.deleted })[k] = Math.max(t, floor + 1); }
     if (d) next.deleted = d;
   }
 }
@@ -331,7 +338,9 @@ export function revert(s, coll, prefix, key, prev) {
 }
 
 // Mark something deleted so a merge with an older copy does not bring it back
-export function tombstone(s, key) { return { ...(s.deleted || {}), [key]: clock(s) }; }
+/** The edit time of the live record a tombstone key names ('swap:2026-11-28' → s.swaps['2026-11-28'].at), or 0. */
+function recordAt(s, key) { const i = key.indexOf(':'), coll = PREFIX_COLL[key.slice(0, i)], r = coll && s[coll]?.[key.slice(i + 1)]; return isObj(r) ? Math.max(num(r.at, 0), num(r.at2, 0)) : 0; }
+export function tombstone(s, key) { return { ...(s.deleted || {}), [key]: Math.max(clock(s), recordAt(s, key) + 1) }; }
 const mergeAll = (a, b) => ({ updatedAt: Math.max(highestSeen(a), highestSeen(b)) });
 
 // ════════════════════════════════════════ edit times for values without their own `at`

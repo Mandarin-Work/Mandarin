@@ -162,4 +162,15 @@ await t('beta T5: shifts.json roster carries legend codes or the kind of day, ne
   assert.equal(sh.roster['id:9'].days['2026-11-10'], 'D1'); assert.ok(!/CONTRACT/.test(JSON.stringify(sh)));
   const st = HUB.buildStatus(base, new Date(2026, 10, 4, 9, 30)); assert.match(st.summary, /today N1/); assert.ok(st.actions.length <= 6 && st.actions.some(a => a.id === 'leave'));
 });
+
+await t('a stamp days ahead (a wrong phone clock) never drags the clock, and an edit or delete still beats it', () => {
+  const far = Date.now() + 5 * 86400000;
+  ST.replaceState({ ...base, swaps: { '2026-11-28': { code: 'D1', note: 'far', at: far } }, deleted: {} });
+  assert.ok(ST.clock() < Date.now() + 86400000, 'the clock ignores the far-future stamp');
+  ST.update(s => ({ ...s, swaps: { ...s.swaps, '2026-11-28': { ...s.swaps['2026-11-28'], note: 'mine', at: Date.now() } } }));
+  assert.ok(ST.get().swaps['2026-11-28'].at > far, 'the edit is stamped after the version it replaces');
+  const edited = ST.get().swaps['2026-11-28'].at;
+  ST.update(s => { const m = { ...s.swaps }; delete m['2026-11-28']; return { ...s, swaps: m, deleted: ST.tombstone(s, 'swap:2026-11-28') }; });
+  assert.ok(ST.get().deleted['swap:2026-11-28'] > edited, 'the delete beats it too');
+});
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }

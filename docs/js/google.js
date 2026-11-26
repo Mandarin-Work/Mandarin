@@ -33,14 +33,17 @@ const GSHEET = 'application/vnd.google-apps.spreadsheet';
 export class GoogleError extends Error {
   constructor(message, { status = 0, auth = false, retryable = false, network = false } = {}) { super(message); this.status = status; this.auth = auth; this.retryable = retryable; this.network = network; }
 }
-export const stats = { requests: 0, retries: 0, errors: 0, lastError: '', lastErrorAt: 0, skippedWrites: 0, bytesUp: 0, bytesDown: 0, healed: 0 };
-export const auth = { needsSignIn: false, lastError: '' };
+export const stats = { requests: 0, retries: 0, errors: 0, timeouts: 0, lastError: '', lastErrorAt: 0, skippedWrites: 0, bytesUp: 0, bytesDown: 0, healed: 0 };
+export const auth = { needsSignIn: false, lastError: '', lastEvent: '' };
 
 // ════════════════════════════════════════ token & sign-in
 let token = loadToken();
 let clientId = '';
 let tokenClient = null;
 let pending = null;            // {resolve, reject} of the request in flight
+let closeGrace = null;         // after a "window closed", how long a late token is still awaited
+const lateListeners = new Set();   // told when a token arrives with nothing waiting for it
+export function onLateToken(fn) { lateListeners.add(fn); return () => lateListeners.delete(fn); }
 const authListeners = new Set();
 
 function loadToken() { try { return JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); } catch { return null; } }
@@ -72,27 +75,92 @@ function loadGis() {
 /** Prepare sign-in: load Google's script and the token client now, so a later tap can open the window at once. */
 export async function init(id) {
   clientId = id; if (!clientId) return false;
+  if (redirectMode()) { loadGis().then(() => setupClient()).catch(() => {}); return true; }   // the popup isn't used here
   await loadGis();
+  setupClient();
+  return true;
+}
+function setupClient() {
   tokenClient = window.google.accounts.oauth2.initTokenClient({
     client_id: clientId, scope: SCOPES, include_granted_scopes: true,
     callback: async (r) => {
-      const p = pending; pending = null; if (!p) return;
+      // a token is kept even when Google reported the window "closed" first (it can, on phones and installed apps: the
+      // window's closing is seen before its answer arrives). Dropping it here was the sign-in loop of 18/11/2026.
+      const p = pending; pending = null; clearTimeout(closeGrace);
+      auth.lastEvent = r.error ? `error: ${r.error}` : 'token';
+      if (r.access_token) {
+        const drive = window.google?.accounts?.oauth2?.hasGrantedAllScopes ? window.google.accounts.oauth2.hasGrantedAllScopes(r, 'https://www.googleapis.com/auth/drive') : true;
+        if (!drive) { auth.lastError = 'Drive was not allowed'; const e = new GoogleError('Google signed you in but did not allow Drive. Sign in again and tick the box for Google Drive.', { auth: true }); return p ? p.reject(e) : (auth.needsSignIn = true, authListeners.forEach(fn => fn(false))); }
+      }
+      if (!p && !r.access_token) return;
       if (r.error) { auth.lastError = r.error_description || r.error; return p.reject(new GoogleError(/interaction|login_required|consent/.test(r.error) ? 'Google needs you to sign in again.' : `Google sign-in: ${auth.lastError}`, { status: 401, auth: true })); }
       saveToken({ access_token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 });
       auth.needsSignIn = false; auth.lastError = '';
       if (!token.email) { try { const u = await userInfo(); saveToken({ email: u.email || '' }); } catch {} }
-      p.resolve(token);
+      if (p) p.resolve(token); else for (const fn of lateListeners) try { fn(token); } catch {}
     },
     error_callback: (e) => {
-      const p = pending; pending = null; if (!p) return;
+      auth.lastEvent = `window: ${e?.type || 'error'}`;
+      if (!pending) return;
+      // "closed" can come before the answer: wait a little for the token before giving up (no second window is opened)
+      if (e?.type === 'popup_closed') { const p = pending; clearTimeout(closeGrace); closeGrace = setTimeout(() => { if (pending === p) { pending = null; preferRedirect(); p.reject(new GoogleError('Google\'s window lost its answer. Tap Sign in once more: this time Google opens in the same window and comes back here.', { auth: true })); } }, 8000); return; }
+      const p = pending; pending = null;
       p.reject(new GoogleError(e?.type === 'popup_closed' ? 'Sign-in window closed.' : e?.type === 'popup_failed_to_open' ? 'The browser blocked Google\'s window — tap again.' : `Google sign-in: ${e?.message || e?.type || 'failed'}`, { auth: true }));
     },
   });
   return true;
 }
 
+// ──────────── sign-in by going to Google and back (no popup)
+// An app installed on the home screen (Android especially) often never receives the popup's answer: the window closes,
+// the token is lost, and the owner signs in again and again (18/11/2026, twice). So installed apps — and any device
+// where the popup failed once — send the whole page to Google and read the token from the address Google sends back to.
+// The return address (this page, e.g. https://sudachi-library.github.io/Mandarin/) must be listed under "Authorized
+// redirect URIs" of the shared OAuth client.
+const MODE_KEY = 'mandarin.google.mode';      // 'redirect' after a popup failed on this device
+const BACK_KEY = 'mandarin.google.back';      // {state, hash, at} while away at Google
+export const returnAddress = () => location.origin + location.pathname.replace(/index\.html$/, '');
+const installed = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches || navigator.standalone === true; } catch { return false; } };
+// Mandarin: the same-window sign-in is used only after Google's window lost its answer once on this device (the return address
+// must be listed in the OAuth client first; an installed app does not switch by itself, so a missing entry can't lock anyone out)
+export function redirectMode() { try { if (localStorage.getItem(MODE_KEY) === 'redirect') return true; } catch {} return false; }
+export const isInstalled = installed;
+function preferRedirect() { try { localStorage.setItem(MODE_KEY, 'redirect'); } catch {} }
+
+/** Leave for Google's sign-in page; the app opens again with the token in the address. */
+export function signInRedirect({ renew = false } = {}) {
+  if (!clientId) throw new GoogleError('Add the Google client ID in Settings first.', { auth: true });
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem(BACK_KEY, JSON.stringify({ state, hash: location.hash, at: Date.now() })); } catch {}
+  const q = new URLSearchParams({ client_id: clientId, redirect_uri: returnAddress(), response_type: 'token', scope: SCOPES, include_granted_scopes: 'true', state });
+  if (!renew) q.set('prompt', 'consent');
+  if (token?.email) q.set('login_hint', token.email);
+  auth.lastEvent = 'redirect: away';
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
+  return new Promise(() => {});   // the page is leaving
+}
+
+/** On start-up: if Google just sent us back, keep the token and tidy the address. → null | {ok:true} | {ok:false, message} */
+export async function takeRedirect() {
+  const h = location.hash || '';
+  if (!/[#&](access_token|error)=/.test(h)) return null;
+  const r = Object.fromEntries(new URLSearchParams(h.slice(1)));
+  let back = null; try { back = JSON.parse(localStorage.getItem(BACK_KEY) || 'null'); localStorage.removeItem(BACK_KEY); } catch {}
+  history.replaceState(null, '', location.pathname + location.search + (back?.hash && !/access_token|error=/.test(back.hash) ? back.hash : '#more'));
+  if (!back || back.state !== r.state) { auth.lastEvent = 'redirect: state mismatch'; return { ok: false, message: 'That Google answer was not for this sign-in. Tap Sign in again.' }; }
+  if (r.error) { auth.lastEvent = `redirect: ${r.error}`; auth.lastError = r.error; return { ok: false, message: r.error === 'access_denied' ? 'Google sign-in was cancelled.' : `Google sign-in: ${r.error}` }; }
+  if (!String(r.scope || '').split(/\s+/).includes('https://www.googleapis.com/auth/drive')) { auth.lastEvent = 'redirect: no drive'; auth.lastError = 'Drive was not allowed'; return { ok: false, message: 'Google signed you in but did not allow Drive. Sign in again and tick the box for Google Drive.' }; }
+  saveToken({ access_token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 });
+  auth.needsSignIn = false; auth.lastError = ''; auth.lastEvent = 'redirect: token';
+  if (!token.email) { try { const u = await userInfo(); saveToken({ email: u.email || '' }); } catch {} }
+  return { ok: true };
+}
+
+/** The token client is ready (Google's script loaded at start-up): a tap can open the window at once, inside the tap. */
+export const ready = () => !!tokenClient || (redirectMode() && !!clientId);
 /** Get a token. Must run inside a tap on phones. `renew`: the account already agreed, so no consent screen. */
 export function signIn({ renew = false } = {}) {
+  if (redirectMode() && clientId) return signInRedirect({ renew });
   if (pending) return pending.promise;
   if (!tokenClient) return Promise.reject(new GoogleError(clientId ? 'Google sign-in is still loading — tap again.' : 'Add the Google client ID in Settings first.', { auth: true }));
   let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; });
@@ -109,6 +177,7 @@ export function renewOnTap(onRenewed) {
   if (tapHooked) return; tapHooked = true;
   document.addEventListener('pointerdown', () => {
     if (isSignedIn() || !wasSignedIn() || !tokenClient || pending || navigator.onLine === false) return;
+    if (redirectMode()) { auth.needsSignIn = true; for (const fn of authListeners) fn(false); return; }   // leaving the page needs a deliberate tap on Reconnect
     signIn({ renew: true }).then(() => onRenewed?.()).catch(() => { auth.needsSignIn = true; for (const fn of authListeners) fn(false); });
   }, { capture: true });
 }
@@ -131,12 +200,17 @@ async function gfetch(url, opts = {}) {
   let res, msg = '';
   for (let attempt = 0; ; attempt++) {
     stats.requests++;
-    try { res = await fetch(url, { ...opts, cache: 'no-store', headers: { ...(opts.headers || {}), Authorization: `Bearer ${token.access_token}` } }); }
+    // every request has a deadline: a hung connection ("lie-fi") must never freeze syncing until the app is reopened
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, limit = opts.timeout || (opts.body && String(opts.body).length > 200000 ? 120000 : 30000);
+    const timer = ctl ? setTimeout(() => ctl.abort(), limit) : null;
+    try { res = await fetch(url, { ...opts, timeout: undefined, signal: ctl?.signal, cache: 'no-store', headers: { ...(opts.headers || {}), Authorization: `Bearer ${token.access_token}` } }); }
     catch (e) {
+      clearTimeout(timer); if (e?.name === 'AbortError') stats.timeouts = (stats.timeouts || 0) + 1;
       // a dropped connection: repeat requests that are safe to send twice, for ~25 s
       if ((SAFE.test(method) || opts.retrySafe) && attempt < 5) { stats.retries++; await backoff(attempt); continue; }
-      fail('Network error'); throw new GoogleError('Google couldn\'t be reached — the connection dropped.', { network: true, retryable: true });
+      fail(e?.name === 'AbortError' ? 'Timed out' : 'Network error'); throw new GoogleError(e?.name === 'AbortError' ? 'Google took too long to answer — Mandarin tries again shortly.' : 'Google couldn\'t be reached — the connection dropped.', { network: true, retryable: true });
     }
+    clearTimeout(timer);
     msg = '';
     if (res.status === 403 || res.status === 429) { try { const j = await res.clone().json(); msg = `${j?.error?.message || ''} ${(j?.error?.errors || []).map(x => x.reason).join(' ')}`; } catch {} }
     const slowDown = res.status === 429 || (res.status === 403 && /rate ?limit|quota|userRateLimitExceeded|rateLimitExceeded/i.test(msg));

@@ -1546,3 +1546,6 @@ nav.tabs button.active::after { content: ""; position: absolute; bottom: 3px; le
 .cal .day .code.off, .wk .code.off { display: grid; place-items: center; }
 @media (prefers-reduced-motion: reduce) { .off-vines .sway, .rest-art .zz, .mood-bg.stars .st { animation: none; } }
 :root[data-ui="arcade"] .off-word { font-family: "Pixelify Sans", var(--font); }
+/* the update banner: above the tab bar, never covering a sheet's buttons */
+.update-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabh, 72px) + 12px + env(safe-area-inset-bottom)); z-index: 60; display: flex; gap: 10px; align-items: center; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--card2); border: 1px solid var(--orange); box-shadow: 0 8px 28px rgba(0,0,0,.35); max-width: calc(100vw - 24px); font-size: 14px; }
+@media (min-width: 900px) { .update-bar { bottom: 20px; } }

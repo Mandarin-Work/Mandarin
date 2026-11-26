@@ -1,6 +1,6 @@
 // Mandarin service worker: precached app shell, network-first with a short timeout, Google Fonts cached for offline,
 // and the share target: rota files shared from WhatsApp or Files arrive as a POST to ./share, are kept for one read, and the app imports them.
-const CACHE = 'mandarin-3c2b1fff9d';
+const CACHE = 'mandarin-31a00629a9';
 const FONTS = 'mandarin-fonts-v1';
 const SHARE = 'mandarin-share';   // files shared to the app, read once by the page   // kept across releases: font files are immutable, no need to fetch them again
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Pixelify+Sans:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap';
@@ -9,7 +9,7 @@ const CORE = ['./', './index.html', './css/app.css', './js/app.js', './js/util.j
 // Everything else in docs/js (test/D17.mjs checks this list against the folder). Fetched one by one so a
 // file that was renamed or merged away does not block the install; it just is not cached.
 const JS = ['backup-check','board','career-plus-ui','career-ui','career','changes-ui','changes','creds','custom','cv','daily-ui','daily','daymap','directory','google','hub','ics','inbound','inbox','labor-ui','labor','migrate','model','month-ui','moods','nurse-board','nurses','payslips','people-logic','people-ui','plans-ui','plans','rota-codes','rota-parser','shiftlog','store-alerts','store','swaplog','team-ui','team','today-model','xlsx-lite'];
-const ASSETS = [...JS.map(f => `./js/${f}.js`), './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png'];
+const ASSETS = [...JS.map(f => `./js/${f}.js`), './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', './icons/apple-touch-icon.png'];
 const NET_TIMEOUT = 2500;   // on weak signal ("lie-fi") serve the cached shell after 2.5 s instead of hanging on the fetch
 
 const isFont = (u) => u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com';
@@ -29,13 +29,15 @@ async function cacheFonts() {
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
+    // the whole version or nothing: a half-downloaded update can never start (Galen 7.1.0, Mephisto 13.3.0)
     const c = await caches.open(CACHE);
-    await c.addAll(CORE);
-    await Promise.all(ASSETS.map(u => c.add(u).catch(() => {})));
+    try { await c.addAll([...CORE, ...ASSETS]); } catch (err) { await caches.delete(CACHE); throw err; }
     await cacheFonts();
-    await self.skipWaiting();
+    // the first install takes over at once; a new version waits behind the "Update" banner and never reloads mid-task
+    if (!self.registration.active) await self.skipWaiting();
   })());
 });
+self.addEventListener('message', e => { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== FONTS && k !== SHARE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 
 // Fonts: cache first (they never change at a given URL); the stylesheet is refreshed in the background so a new font version arrives next time.
@@ -48,7 +50,10 @@ async function fontResponse(req) {
 
 // Network first so a new release shows up at once; the cache is the offline (or slow-network) fallback.
 // Only successful same-origin GETs are cached; only page navigations fall back to the app shell.
+// The running version is served from its own cache, so every file comes from the same release; anything not precached
+// goes to the network first (with the cache as the offline fallback). A new release arrives through the update banner.
 async function shellResponse(e) {
+  { const c = await caches.open(CACHE), own = (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' ? await c.match('./index.html') : null); if (own) return own; }
   const req = e.request, cached = () => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined));
   let saved; const net = fetch(req).then(r => {
     if (r.ok && r.type === 'basic') { const copy = r.clone(); saved = caches.open(CACHE).then(c => c.put(req, copy)); }
