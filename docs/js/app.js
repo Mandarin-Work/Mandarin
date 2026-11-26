@@ -1,5 +1,5 @@
-// Mandarin — Scheduler & Work. Rotas (GP, specialists, nurses), calendar and day sheet, team and nurses, leave and the labour-law
-// check, the after-shift log, and career. Split out of Citrus Maxima (16/11/2026): Mandarin owns every rota and work record;
+// Opus — Scheduler & Work. Rotas (GP, specialists, nurses), calendar and day sheet, team and nurses, leave and the labour-law
+// check, the after-shift log, and career. Split out of Citrus Maxima (16/11/2026): Opus owns every rota and work record;
 // Citrus reads hub/mandarin/status.json and shifts.json. Vanilla ES modules, no build step.
 import * as store from './store.js';
 import { mergeStates } from './store.js';
@@ -36,8 +36,8 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '1.5.0';
-/** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Mandarin on its own never sees Citrus buttons or wording. */
+export const VERSION = '2.0.0';
+/** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://amaerys.github.io/citrus-maxima/';
 const CLEMENTINE_URL = 'https://clementine-social.github.io/Clementine/';
@@ -52,7 +52,7 @@ const rt = {
   calendars: [],
   syncing: false,
   online: navigator.onLine,
-  hub: { claude: null, citrusPlan: null },   // other apps' files Mandarin reads (never writes)
+  hub: { claude: null, citrusPlan: null },   // other apps' files Opus reads (never writes)
   fromCitrus: false,      // opened from Citrus (?from=citrus): show "← Citrus"
 };
 
@@ -73,7 +73,7 @@ function watchUpdates(reg) {
 function renderUpdate() {
   document.querySelector('.update-bar')?.remove();
   if (!rt.updateReady) return;
-  const bar = h('div', { class: 'update-bar', role: 'status' }, h('span', {}, 'A new version of Mandarin is ready.'),
+  const bar = h('div', { class: 'update-bar', role: 'status' }, h('span', {}, 'A new version of Opus is ready.'),
     h('button', { class: 'btn sm primary', onClick: async () => { rt.updateTapped = true; if (rt.saveDirty && G.isSignedIn()) await saveStateNow().catch(() => {}); rt.updateReady.postMessage('SKIP_WAITING'); } }, 'Update'),
     h('button', { class: 'btn sm ghost', 'aria-label': 'Later', onClick: () => bar.remove() }, 'Later'));
   document.body.append(bar);
@@ -97,7 +97,7 @@ async function boot() {
     if (document.querySelector('.sheet-bg, .search')) return;   // tab shortcuts never switch the page behind a sheet
     const tabs = CZ.visibleTabs(S());
     if (/^[1-6]$/.test(e.key) && tabs[+e.key - 1]) { show(tabs[+e.key - 1]); e.preventDefault(); }
-    else if (e.key === 'r') { if (!rt.online) toast('Offline — Mandarin syncs when you are back online'); else refreshAll(true); }
+    else if (e.key === 'r') { if (!rt.online) toast('Offline — Opus syncs when you are back online'); else refreshAll(true); }
     else if (e.key === ',') show('more');
     else if (e.key === 't') { rt.rotaMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1); daySheet(startOfDay(new Date())); }
     else if (e.key === '?') { shortcutsSheet(); e.preventDefault(); }
@@ -158,14 +158,14 @@ function handleIncoming() {
     if (target) { rt.view = ''; go(target[0], target[1]); }
     if (target?.[1] === 'log') setTimeout(() => { const a = SL.unlogged(S(), new Date(), 3)[0]; if (a) DU.logSheet(a.key); else toast('No shift waiting to be logged'); }, 300);
     const text = [q.get('title'), q.get('text')].filter(Boolean).join('\n');
-    // a WhatsApp posting message shared to Mandarin: open Paste postings with it (never saved without a tap)
+    // a WhatsApp posting message shared to Opus: open Paste postings with it (never saved without a tap)
     if (text && rt.sharedPending) rt.sharedText = text;   // shared with files: the caption is only the file's description (T5-12)
     else if (text && /\b(UPV|LPV|UPO|LPO|upper|lower|village|office clinic|posting|posted)\b/i.test(text)) setTimeout(() => { go('nurses'); PU.pasteFromShare(text); }, 400);
   } catch (e) { console.warn('incoming', e); }
 }
-/** Files shared to Mandarin from WhatsApp or Files (Web Share Target): the service worker keeps them for one read. */
+/** Files shared to Opus from WhatsApp or Files (Web Share Target): the service worker keeps them for one read. */
 async function takeSharedFiles() {
-  // a rota opened with Mandarin from the Files app (manifest file_handlers, desktop)
+  // a rota opened with Opus from the Files app (manifest file_handlers, desktop)
   if ('launchQueue' in window) window.launchQueue.setConsumer(async (p) => { const files = await Promise.all((p.files || []).map(f => f.getFile())); if (files.length) { go('calendar'); importFiles(files); } });
   if (!rt.sharedPending || !('caches' in window)) return;
   rt.sharedPending = false;
@@ -175,7 +175,7 @@ async function takeSharedFiles() {
     const xlsx = files.filter(f => /\.xlsx$/i.test(f.name) || /spreadsheet/.test(f.type));
     const text = rt.sharedText; rt.sharedText = '';
     if (!files.length && text && /\b(UPV|LPV|UPO|LPO|upper|lower|village|office clinic|posting|posted)\b/i.test(text)) { go('nurses'); PU.pasteFromShare(text); return; }
-    if (xlsx.length) { go('calendar'); importFiles(xlsx); } else if (files.length) toast('Only .xlsx rota files can be shared to Mandarin', 'err');
+    if (xlsx.length) { go('calendar'); importFiles(xlsx); } else if (files.length) toast('Only .xlsx rota files can be shared to Opus', 'err');
   } catch (e) { console.warn('shared files', e); toast('Could not read the shared file', 'err'); }
 }
 
@@ -185,7 +185,7 @@ function authBanner() {
   return h('div', { class: 'banner' }, h('span', { class: 'grow' }, 'Google needs a tap to reconnect — nothing is lost, sync resumes after.'),
     h('button', { class: 'btn sm primary', onClick: async () => { try { await G.signIn({ renew: G.wasSignedIn() }); refreshAll(true); } catch (e) { try { await G.signIn(); refreshAll(true); } catch (e2) { toast(e2.message, 'err'); } } } }, 'Reconnect'));
 }
-/** "← Citrus" while you came from Citrus: one tap back, and Citrus toasts "Back from Mandarin" and refreshes its hub. */
+/** "← Citrus" while you came from Citrus: one tap back, and Citrus toasts "Back from Opus" and refreshes its hub. */
 function backBar() {
   if (!rt.fromCitrus) return null;
   return h('div', { class: 'back-bar' }, h('a', { class: 'btn sm ghost', href: `${CITRUS_URL}?from=mandarin` }, '← Citrus'), h('button', { class: 'btn sm ghost', 'aria-label': 'Hide', onClick: () => { rt.fromCitrus = false; render(); } }, '✕'));
@@ -228,7 +228,7 @@ function render() {
   let body;
   try { body = fn(); } catch (e) { console.error(e); body = crashCard(e); }   // one broken screen never blanks the app
   el.replaceChildren(...[backBar(), authBanner(), body].flat().filter(Boolean));
-  if (!el.querySelector('h1')) el.prepend(h('h1', { class: 'sr-only' }, VIEW_NAMES[rt.view] || 'Mandarin'));
+  if (!el.querySelector('h1')) el.prepend(h('h1', { class: 'sr-only' }, VIEW_NAMES[rt.view] || 'Opus'));
   const pt = document.getElementById('pageTitle'), d = new Date(); if (pt) pt.textContent = `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 function crashCard(e) {
@@ -239,7 +239,8 @@ function crashCard(e) {
 
 // Interfaces (Orange 8.12 pattern): Arcade / Clean / Paper + text size, chosen per device (localStorage, never synced); index.html applies them before first paint.
 const UI_KEY = 'mandarin.ui';
-function getUi() { let u = {}; try { u = JSON.parse(localStorage.getItem(UI_KEY) || '{}') || {}; } catch {} if (!u.ui) u.ui = S().settings.theme === 'light' ? 'paper' : 'clean'; if (!u.size) u.size = 'normal'; return u; }
+// Opus (26/11/2026): the light silver look is the default; every device switches to it once, then keeps its own choice
+function getUi() { let u = {}; try { u = JSON.parse(localStorage.getItem(UI_KEY) || '{}') || {}; } catch {} if (!u.opus) { u = { ...u, ui: 'paper', opus: 1 }; try { localStorage.setItem(UI_KEY, JSON.stringify(u)); } catch {} } if (!u.ui) u.ui = 'paper'; if (!u.size) u.size = 'normal'; return u; }
 function setUi(patch) {
   const u = { ...getUi(), ...patch }; try { localStorage.setItem(UI_KEY, JSON.stringify(u)); } catch {} applyTheme(); render();
   // the control you just tapped stays where your finger is, even when a bigger text size grows the page (beta T09-18)
@@ -257,7 +258,7 @@ function renderSync() {
 
 // ---------------- Drive sync ----------------
 // state.json is written at most every 2.5 s, only when its content changed, and only if no other device wrote it since we
-// read it — otherwise Mandarin pulls, merges and writes the merged copy. Drive answers "anything new?" through its changes
+// read it — otherwise Opus pulls, merges and writes the merged copy. Drive answers "anything new?" through its changes
 // feed, so a sync where nothing moved is a single request; only what changed is read again.
 let saveTimer = null, saving = null;
 // "Waiting to send to Drive" survives closing the app (Zest/Autolime): an edit made in the 2.5 s before closing would
@@ -300,7 +301,7 @@ async function pullState(fromConflict = false) {
   if (got._unchanged && !fromConflict && !store.needsMerge()) return false;
   if (got._unchanged) { store.merged(); return false; }
   const { _partial: partial, _salvaged: salvaged, _layout: layout, ...remote } = got;
-  if (!remote.rotas || typeof remote.rotas !== 'object') throw new Error('state.json on Drive is unreadable — kept your copy (backups are in your Mandarin folder › backups)');
+  if (!remote.rotas || typeof remote.rotas !== 'object') throw new Error('state.json on Drive is unreadable — kept your copy (backups are in your Opus folder › backups)');
   if (layout < 2) scheduleRemoteSave();   // a Drive copy from before the split: the next save writes core + parts
   // same content, or the same edit time (this copy already holds that save; device-only tweaks don't bump the time,
   // and two devices must never bounce those back and forth)
@@ -338,13 +339,13 @@ function massDeleteAsk(before, merged, lost) {
       toast(`Brought back ${lost} item${lost === 1 ? '' : 's'}`, 'ok'); finish(st);
     };
     ui = sheet([h('h2', {}, `Another device removed ${lost} items`),
-      h('p', { class: 'small' }, 'That is a lot at once, so Mandarin is asking before it removes them here too. A copy of everything is already on your Drive (backups).'),
+      h('p', { class: 'small' }, 'That is a lot at once, so Opus is asking before it removes them here too. A copy of everything is already on your Drive (backups).'),
       h('div', { class: 'row', style: { gap: '8px', marginTop: '12px' } }, h('button', { class: 'btn primary grow', onClick: bringBack }, 'Bring them back'), h('button', { class: 'btn grow', onClick: () => finish(null) }, 'Keep them removed'))]);
     const mo = new MutationObserver(() => { if (!ui.box.isConnected) { mo.disconnect(); finish(null); } }); mo.observe(document.body, { childList: true });   // closed any other way: keep them removed
   });
 }
 
-// where Mandarin listens in the changes feed (persisted, so the first sync after a reload can be incremental too)
+// where Opus listens in the changes feed (persisted, so the first sync after a reload can be incremental too)
 const WATCH_KEY = 'mandarin.drive.watch';
 function loadWatch() { try { const w = JSON.parse(localStorage.getItem(WATCH_KEY) || 'null'); return w && w.root === S().settings.driveFolder ? w : null; } catch { return null; } }
 function saveWatch(w) { rt.watch = w; try { w ? localStorage.setItem(WATCH_KEY, JSON.stringify(w)) : localStorage.removeItem(WATCH_KEY); } catch {} }
@@ -358,7 +359,7 @@ async function syncCalendar(force) {
 }
 
 async function refreshAll(manual, { full = false } = {}) {
-  if (!rt.online && manual) { toast('Offline — Mandarin syncs when you are back online'); return; }   // the real problem first (beta T09-25)
+  if (!rt.online && manual) { toast('Offline — Opus syncs when you are back online'); return; }   // the real problem first (beta T09-25)
   if (!G.isSignedIn()) { if (manual) toast(G.wasSignedIn() ? 'Google needs a tap to reconnect' : S().settings.clientId ? 'Sign in to Google in Settings' : 'Add your Google client ID in Settings'); render(); return; }
   if (!rt.online) { if (manual) toast('You are offline'); return; }
   if (rt.syncing) { if (manual) toast('Already syncing…'); return; }   // one sync at a time (r key, foreground, timer can overlap)
@@ -425,9 +426,9 @@ function classifyChanges(changes, w) {
     const par = c.parents || [];
     if (par.includes(w.rotas) || knownRotas.has(c.id)) plan.rotas = true;
     if (par.includes(w.me) && (c.name === 'state.json' || G.isPart(c.name)) && (c.props?.rev || '') !== G.seenRev(c.name)) plan.state = true;
-    // the files Mandarin reads: the Claude inbox, Citrus's plan (and its state, for the read-only contact cards)
+    // the files Opus reads: the Claude inbox, Citrus's plan (and its state, for the read-only contact cards)
     if ((w.claude && par.includes(w.claude) && c.name === 'status.json') || (w.citrus && par.includes(w.citrus) && c.name === 'plan.json')) plan.hub = true;
-    if (par.includes(w.hub) && c.mimeType === 'application/vnd.google-apps.folder' && (c.name === 'claude' || c.name === 'citrus' || c.name === 'clementine') && c.id !== w.claude && c.id !== w.citrus) return null;   // a folder Mandarin reads appeared: full pass
+    if (par.includes(w.hub) && c.mimeType === 'application/vnd.google-apps.folder' && (c.name === 'claude' || c.name === 'citrus' || c.name === 'clementine') && c.id !== w.claude && c.id !== w.citrus) return null;   // a folder Opus reads appeared: full pass
   }
   return plan;
 }
@@ -437,7 +438,7 @@ async function backupsSheet() {
   let list = [];
   try { list = await G.listBackups(S().settings.driveFolder); } catch (e) { return toast(e.message, 'err'); }
   const { close } = sheet([h('h2', {}, 'Restore a daily backup'),
-    h('p', { class: 'small muted' }, 'Mandarin keeps one snapshot of your rotas, corrections, postings, logs and career per day on Drive (hub/mandarin/backups, newest 14). Restoring replaces this copy and syncs it to your other devices.'),
+    h('p', { class: 'small muted' }, 'Opus keeps one snapshot of your rotas, corrections, postings, logs and career per day on Drive (hub/mandarin/backups, newest 14). Restoring replaces this copy and syncs it to your other devices.'),
     list.length ? h('div', { class: 'list' }, ...list.map(b => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'name' }, fmtDate(fromKey(b.date))), h('div', { class: 'meta' }, `${Math.max(1, Math.round(b.size / 1024))} KB`)),
       h('button', { class: 'btn sm', onClick: async () => {
         try {
@@ -464,7 +465,7 @@ function restoreSheet(json, { source = 'Backup file' } = {}) {
       h('div', { class: 'card' }, h('div', { class: 'title' }, 'On this device now'), kv([['Saved', when(S().updatedAt)], ['Holds', describeCounts(cur.counts)], ['Me', cur.me || 'not set']]))),
     older ? h('div', { class: 'small late', style: { margin: '8px 0' } }, 'This backup is older than the data on this device.') : null,
     chk.dropped.length ? h('div', { class: 'card warn' }, h('div', { class: 'title' }, `Left out: ${chk.dropped.length} damaged part${chk.dropped.length > 1 ? 's' : ''}`), h('div', { class: 'tiny' }, chk.dropped.slice(0, 8).join(' · '), chk.dropped.length > 8 ? ` · +${chk.dropped.length - 8} more` : '')) : null,
-    h('p', { class: 'small muted' }, 'Replace puts the backup in place of everything here, then on your other devices. Merge keeps both: for each item the newest edit wins. Either way Mandarin keeps a copy of your data as it is now, so you can undo.'),
+    h('p', { class: 'small muted' }, 'Replace puts the backup in place of everything here, then on your other devices. Merge keeps both: for each item the newest edit wins. Either way Opus keeps a copy of your data as it is now, so you can undo.'),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn danger grow', onClick: () => { close(); applyRestore(chk.state, { merge: false }); } }, 'Replace everything'),
       h('button', { class: 'btn primary grow', onClick: () => { close(); applyRestore(chk.state, { merge: true }); } }, 'Merge into mine'),
@@ -515,7 +516,7 @@ async function loadEvents(monthDate, force = false) {
   // clear month then fill
   for (const k of Object.keys(rt.events)) if (k.startsWith(mk)) delete rt.events[k];
   for (const ev of all) {
-    if (ev.tag === 'shift' || ev.citrus === 'shift') continue; // the shift mirror (Mandarin's, or Citrus's old one)
+    if (ev.tag === 'shift' || ev.citrus === 'shift') continue; // the shift mirror (Opus's, or Citrus's old one)
     const k = keyOf(ev.start);
     (rt.events[k] ||= []).push(ev);
   }
@@ -559,7 +560,7 @@ async function pushShiftsToCalendar() {
   const s = S();
   if (!s.me) return;
   let calId = s.settings.shiftCalendarId;
-  if (!calId) { calId = await G.ensureCalendar('Mandarin Shifts'); store.update(x => ({ ...x, settings: { ...x.settings, shiftCalendarId: calId } }), { remote: false, silent: true }); }
+  if (!calId) { calId = await G.ensureCalendar('Opus Shifts'); store.update(x => ({ ...x, settings: { ...x.settings, shiftCalendarId: calId } }), { remote: false, silent: true }); }
   for (const r of Object.values(s.rotas)) {
     if (r.unitKind !== 'gp') continue;
     const from = new Date(r.year, r.month - 1, 1), to = new Date(r.year, r.month, 1, 12);   // the month, plus the morning end of a last-night shift
@@ -609,8 +610,8 @@ async function flushOutboxOnce() {
   store.update(s => ({ ...s, outbox: (s.outbox || []).filter(op => !done.has(op.id)) }), { silent: true, remote: false });
 }
 
-// Who "me" is decides every shift Mandarin calls yours, so it is never guessed (an early version guessed it from a name, beta T10-01):
-// after the first import Mandarin asks, and keeps the answer.
+// Who "me" is decides every shift Opus calls yours, so it is never guessed (an early version guessed it from a name, beta T10-01):
+// after the first import Opus asks, and keeps the answer.
 function autoPickMe() {
   if (S().me || !mePeople().length || topSheet()?.querySelector('.me-pick')) return;
   mePicker({ first: true });
@@ -641,7 +642,7 @@ function mePicker({ first = false } = {}) {
   };
   q.addEventListener('input', paint); paint();
   sheet(h('div', { class: 'me-pick' }, h('h2', {}, 'Which one is you?'),
-    h('p', { class: 'small muted' }, first ? 'Mandarin needs to know your row before it can show your shifts. Pick it once; it stays picked on all your devices.' : 'The row Mandarin treats as yours, in every rota.'),
+    h('p', { class: 'small muted' }, first ? 'Opus needs to know your row before it can show your shifts. Pick it once; it stays picked on all your devices.' : 'The row Opus treats as yours, in every rota.'),
     q, list,
     h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn ghost grow', onClick: () => topSheet()?.remove() }, first ? 'Later' : 'Close'), s.me && !first ? h('button', { class: 'btn ghost danger', onClick: () => { topSheet()?.remove(); setMe(null); } }, 'Not me: clear') : null)));
 }
@@ -752,7 +753,7 @@ function watchSheets() {
     if (!bg.contains(document.activeElement) || (e.shiftKey && i <= 0) || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
   });
 }
-// ---------------- the hub: what Mandarin reads from other apps, and what it publishes ----------------
+// ---------------- the hub: what Opus reads from other apps, and what it publishes ----------------
 const HUB_KEY = 'mandarin.hub';   // last copies of the files read from other apps (this device only)
 function loadHubCache() { try { const j = JSON.parse(localStorage.getItem(HUB_KEY) || 'null'); if (j && typeof j === 'object') rt.hub = { ...rt.hub, ...j }; } catch {} }
 function saveHubCache() { try { localStorage.setItem(HUB_KEY, JSON.stringify(rt.hub)); } catch {} }
@@ -772,7 +773,7 @@ async function syncHub({ full = false } = {}) {
   }
   saveHubCache();
 }
-/** Proposals waiting for Mandarin: postings, swaps and nurse notes from the Claude inbox. */
+/** Proposals waiting for Opus: postings, swaps and nurse notes from the Claude inbox. */
 function inboxItems() { return IN.pending(S(), rt.hub.claude ? { claude: rt.hub.claude } : {}, new Date()); }
 function acceptInbox(p, confirmed = false) {
   // a swap changes your shift: say what changes first, warn about an unknown colleague, and keep an Undo (beta T1-18)
@@ -809,7 +810,7 @@ function offerMigration(citrus, source) {
   setTimeout(() => {
     const { close } = sheet([h('h2', {}, 'Bring your work over from Citrus?'),
       h('p', { class: 'small' }, `Found in ${source}: ${MIG.describe(counts)}.`),
-      h('p', { class: 'small muted' }, 'Mandarin copies them and owns them from now on. Citrus keeps its own copy until it hands work over completely; nothing is deleted there. Anything you already changed here is kept: for each item the newest edit wins.'),
+      h('p', { class: 'small muted' }, 'Opus copies them and owns them from now on. Citrus keeps its own copy until it hands work over completely; nothing is deleted there. Anything you already changed here is kept: for each item the newest edit wins.'),
       h('div', { class: 'row wrap sh-foot' }, h('button', { class: 'btn primary grow', onClick: () => { close(); runMigration(citrus, source); } }, 'Bring it over'), h('button', { class: 'btn ghost', onClick: () => { close(); store.update(s => ({ ...s, migrated: { from: 'skipped', at: Date.now(), counts: {} } })); toast('Skipped. You can do it later in Settings › Data.'); } }, 'Not now'))]);
   }, 300);
 }
@@ -829,7 +830,7 @@ async function migrateNow() {
   catch (e) { toast(e.message, 'err'); }
 }
 
-// What Mandarin publishes: status.json for Citrus, shifts.json for every app. At most every few seconds, only when it changed.
+// What Opus publishes: status.json for Citrus, shifts.json for every app. At most every few seconds, only when it changed.
 let pubTimer = null;
 function publishSoon() { clearTimeout(pubTimer); if (!G.isSignedIn() || !rt.online) return; pubTimer = setTimeout(() => publish().catch(e => console.warn('publish', e.message)), 4000); }
 function hubExtra(now = new Date()) {
@@ -991,12 +992,12 @@ function heroCard(now, md = myDay(S(), now)) {
   const say = (...kids) => words.append(...kids.filter(Boolean));   // raw append() would print "null"
   const times = (e) => `${fmtTime(e.window.start)}–${fmtTime(e.window.end)} · ${fmtDur(e.shift.hours.durationMin)} · ${e.code}`;
   say(h('div', { class: 'title' }, `${DAY_NAMES[now.getDay()]} ${fmtDate(now)}`, f.kind === 'tomorrow' && f.doneToday ? h('span', { class: 'hero-done' }, ' · today’s shift done ✓') : null));
-  if (!s.me && info.hasRota && mePeople().length) say(h('div', { class: 'big' }, 'Who are you?'), h('div', { class: 'sub' }, 'Pick your row once and Mandarin shows your shifts everywhere.'), h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn primary sm', onClick: () => mePicker({ first: true }) }, 'Pick your row')));
+  if (!s.me && info.hasRota && mePeople().length) say(h('div', { class: 'big' }, 'Who are you?'), h('div', { class: 'sub' }, 'Pick your row once and Opus shows your shifts everywhere.'), h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn primary sm', onClick: () => mePicker({ first: true }) }, 'Pick your row')));
   else if (missing) {
     // you're set as someone this month's GP rota doesn't have: say so, instead of a cheerful "Day off" (beta T10-03)
     const { twin } = missing;
     say(h('div', { class: 'big' }, `You’re not in the ${MONTHS[now.getMonth()]} GP rota`),
-      h('div', { class: 'sub' }, twin ? `It has ${twin.name} with ID ${twin.id || '—'}; Mandarin has you as ID ${s.me.id || '—'}.` : `Mandarin has you as ${s.me.name}${s.me.id ? ` (ID ${s.me.id})` : ''}, and no row matches. Until you pick yours, no day here is really off.`),
+      h('div', { class: 'sub' }, twin ? `It has ${twin.name} with ID ${twin.id || '—'}; Opus has you as ID ${s.me.id || '—'}.` : `Opus has you as ${s.me.name}${s.me.id ? ` (ID ${s.me.id})` : ''}, and no row matches. Until you pick yours, no day here is really off.`),
       h('div', { class: 'row wrap', style: { marginTop: '10px', gap: '6px' } }, twin ? h('button', { class: 'btn primary sm', onClick: () => setMe(twin) }, 'That’s me') : null, h('button', { class: `btn sm ${twin ? '' : 'primary'}`, onClick: () => mePicker() }, 'Pick your row')));
   } else if (f.kind === 'tail' || f.kind === 'today' || f.kind === 'done') {
     const e = f.entry;
@@ -1233,7 +1234,7 @@ function iosCard(loaded) {
   return h('div', { class: 'card ios-card' }, h('div', { class: 'ios-ic', 'aria-hidden': 'true' }, '📱'),
     h('div', { class: 'grow' }, h('div', { class: 'title' }, 'On iPhone'),
       h('ol', { class: 'small' },
-        installed ? null : h('li', {}, 'Add Mandarin to your Home Screen: tap Share ', h('b', {}, '⬆'), ' at the bottom of Safari, then ', h('b', {}, 'Add to Home Screen'), '. It then opens full screen, like an app.'),
+        installed ? null : h('li', {}, 'Add Opus to your Home Screen: tap Share ', h('b', {}, '⬆'), ' at the bottom of Safari, then ', h('b', {}, 'Add to Home Screen'), '. It then opens full screen, like an app.'),
         h('li', {}, 'Rota from WhatsApp: open the file, tap Share ', h('b', {}, '⬆'), ' › ', h('b', {}, 'Save to Files'), ', then ', h('b', {}, 'Import'), ' here and pick it from Files.')),
       loaded ? h('button', { class: 'btn sm ghost', style: { marginTop: '6px' }, onClick: () => { setUi({ iosHint: 'off' }); render(); } }, 'Got it') : null));
 }
@@ -1247,9 +1248,9 @@ function onboardingCard() {
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); importFiles([...e.dataTransfer.files]); });
   const step = (n, title, sub, done = false) => h('li', { class: `ob-step ${done ? 'done' : ''}` }, h('span', { class: 'ob-n' }, done ? '✓' : n), h('div', {}, h('b', {}, title), h('div', { class: 'tiny dim' }, sub)));
   return h('div', { class: 'card onboard' },
-    h('div', { class: 'ob-hero' }, h('div', { class: 'ob-mark', 'aria-hidden': 'true' }), h('div', {}, h('h2', {}, 'Welcome to Mandarin'), h('p', { class: 'small muted' }, 'Your shifts, your team, your month and your career, all from the rota you already get.'))),
-    h('ol', { class: 'ob-steps' }, step(1, 'Import your rota', 'The monthly rota .xlsx, as it comes on WhatsApp. Add the nurses’ and specialists’ sheets too if you have them.'), step(2, 'Pick your row', 'Mandarin asks which person in the rota is you.'), step(3, 'Sign in with Google (optional)', family() ? 'Settings › Google: rotas dropped in Drive import by themselves, and your work from Citrus comes over.' : 'Settings › Google: your shifts in your calendar, and your data kept safe in your own Drive.', G.isSignedIn())),
-    h('p', { class: 'tiny dim ob-privacy' }, '🔒 Your data stays on this device and, if you sign in, in your own Google Drive. Nobody else, not even the person who made Mandarin, can see it.'),
+    h('div', { class: 'ob-hero' }, h('div', { class: 'ob-mark', 'aria-hidden': 'true' }), h('div', {}, h('h2', {}, 'Welcome to Opus'), h('p', { class: 'small muted' }, 'Your shifts, your team, your month and your career, all from the rota you already get.'))),
+    h('ol', { class: 'ob-steps' }, step(1, 'Import your rota', 'The monthly rota .xlsx, as it comes on WhatsApp. Add the nurses’ and specialists’ sheets too if you have them.'), step(2, 'Pick your row', 'Opus asks which person in the rota is you.'), step(3, 'Sign in with Google (optional)', family() ? 'Settings › Google: rotas dropped in Drive import by themselves, and your work from Citrus comes over.' : 'Settings › Google: your shifts in your calendar, and your data kept safe in your own Drive.', G.isSignedIn())),
+    h('p', { class: 'tiny dim ob-privacy' }, '🔒 Your data stays on this device and, if you sign in, in your own Google Drive. Nobody else, not even the person who made Opus, can see it.'),
     // after "Not now" the work may still be in Citrus: one line to bring it over (T5-15)
     S().migrated?.from === 'skipped' && (rt.signedIn || S().google?.connected) ? h('div', { class: 'small', style: { margin: '6px 0' } }, 'Your rotas may still be in Citrus. ', h('button', { class: 'linkish', onClick: () => migrateNow() }, 'Bring them over')) : null,
     dz);
@@ -1354,7 +1355,7 @@ function renderRota({ compact = false } = {}) {
   const banner = !rotas.length ? h('div', { class: 'cal-note' }, h('div', { class: 'grow' }, h('b', {}, `No rota for ${MON} ${y} yet`), h('span', { class: 'tiny dim' }, 'Days show “?” until it is imported. Events, plans and planned leave still show.')),
       h('div', { class: 'row wrap' }, importButton('Import'), h('button', { class: 'btn', onClick: () => XU.leaveSheet() }, '🌴 Plan leave')))
     : !s.me ? h('div', { class: 'cal-note' }, h('div', { class: 'grow' }, h('b', {}, 'Which row is you?'), h('span', { class: 'tiny dim' }, 'Pick it once and the calendar shows your shifts.')), h('button', { class: 'btn primary', onClick: () => mePicker() }, 'Pick your row'))
-    : !known ? h('div', { class: 'cal-note warn' }, h('div', { class: 'grow' }, h('b', {}, `You’re not in the ${MON} rotas loaded`), h('span', { class: 'tiny dim' }, `Loaded: ${others}. Mandarin has you as ${s.me.name}${s.me.id ? ` (ID ${s.me.id})` : ''}: import the GP rota, or pick your row. No day here counts as off until then.`)),
+    : !known ? h('div', { class: 'cal-note warn' }, h('div', { class: 'grow' }, h('b', {}, `You’re not in the ${MON} rotas loaded`), h('span', { class: 'tiny dim' }, `Loaded: ${others}. Opus has you as ${s.me.name}${s.me.id ? ` (ID ${s.me.id})` : ''}: import the GP rota, or pick your row. No day here counts as off until then.`)),
       h('div', { class: 'row wrap' }, importButton('Import GP rota'), h('button', { class: 'btn', onClick: () => mePicker() }, 'Pick your row')))
     : null;
   const used = new Set([...grid.querySelectorAll('.code')].map(c => c.classList[1]));
@@ -1381,7 +1382,7 @@ function renderRota({ compact = false } = {}) {
     h('div', { class: 'list' }, ...rotas.map(r => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'name' }, UNIT_LABEL[r.unitKind] || r.unit), h('div', { class: 'meta' }, `${r.people.length} people · ${r.sourceName || 'imported'} · ${new Date(r.importedAt).toLocaleDateString('en-GB')}`)),
       h('button', { class: 'btn sm ghost danger', onClick: () => { if (confirm(`Remove ${UNIT_LABEL[r.unitKind]} ${MONTHS[r.month - 1]}?`)) store.update(x => { const rotas = { ...x.rotas }; delete rotas[r.id]; let deleted = store.tombstone(x, `rota:${r.id}`); if (r.driveId) deleted = { ...deleted, [`drive:${r.driveId}`]: Date.now() }; return { ...x, rotas, deleted }; }); } }, 'Remove')))),
     h('div', { class: 'row wrap', style: { marginTop: '10px' } }, importButton('Import / update files'), G.isSignedIn() ? h('button', { class: 'btn', onClick: () => refreshAll(true) }, '☁ Pull from Drive') : null, known ? h('button', { class: 'btn', onClick: () => exportIcs(new Date(y, mo - 1, 1)) }, '📅 Export .ics') : null),
-    h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'Got the files on WhatsApp? Share them to Mandarin from WhatsApp (with Mandarin installed on your phone), or import them here.')));
+    h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'Got the files on WhatsApp? Share them to Opus from WhatsApp (with Opus installed on your phone), or import them here.')));
   const gp = rotas.find(r => r.unitKind === 'gp');
   if (gp) { const lg = legendRows(gp); out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Shift codes'),
     h('div', { class: 'lg-rows' }, ...lg.rows.map(r => h('div', { class: `lg-row ${r.kind}` }, h('b', {}, r.codes), h('span', { class: 'grow' }, r.what), r.hours ? h('span', { class: 'tiny dim lg-h' }, r.hours) : null))),
@@ -1446,7 +1447,7 @@ function daySheet(date) {
     // planned leave is your correction (VL): say so, and what it replaces (beta T02-22)
     const planned = /^VL$/i.test(swap?.code || '') || /planned leave/i.test(swap?.note || '');
     content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, planned ? 'On leave (planned)' : (info.mine?.shift.label || 'On leave')),
-      swap && rawSh?.kind === 'work' ? h('div', { class: 'sub' }, `Instead of ${raw} · ${rawSh.label}${rawSh.hours ? ` ${hoursShort(rawSh)}` : ''}`) : !info.hasRota ? h('div', { class: 'sub' }, `No rota for ${MONTHS[date.getMonth()]} yet, so Mandarin can’t tell which shift it replaces`) : null));
+      swap && rawSh?.kind === 'work' ? h('div', { class: 'sub' }, `Instead of ${raw} · ${rawSh.label}${rawSh.hours ? ` ${hoursShort(rawSh)}` : ''}`) : !info.hasRota ? h('div', { class: 'sub' }, `No rota for ${MONTHS[date.getMonth()]} yet, so Opus can’t tell which shift it replaces`) : null));
   }
   else if (!info.hasRota) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, overnightTail ? 'After your night' : 'Not known yet'), h('div', { class: 'sub' }, overnightTail ? `Your ${overnightTail.code} ends ${fmtTime(overnightTail.window.end)}. ` : '', `No rota for ${MONTHS[date.getMonth()]} ${date.getFullYear()} is loaded.`), h('div', { class: 'row', style: { marginTop: '10px' } }, importButton('Import'))));
   else if (s.me && !known) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, 'You’re not in these rotas'), h('div', { class: 'sub' }, `Loaded for ${MONTHS[date.getMonth()]}: ${info.rotas.map(r => UNIT_LABEL[r.unitKind] || r.unit).join(', ')}. Import the GP rota or pick your row; until then this day is unknown, not off.`), h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn sm', onClick: () => { topSheet()?.remove(); mePicker(); } }, 'Pick your row'))));
@@ -1523,7 +1524,7 @@ function rotaReminder(now = new Date()) {
 function rotaReminderCard() {
   const r = rotaReminder(); if (!r) return null;
   const folder = G.knownFolderIds()[`${S().settings.driveFolder}/Rotas`];
-  return h('div', { class: 'banner' }, h('span', { class: 'grow' }, `${MONTHS[r.month.getMonth()]}'s rota isn't here yet. Drop the files in Drive › Rotas, share them from WhatsApp, or import them, and Mandarin picks them up.`),
+  return h('div', { class: 'banner' }, h('span', { class: 'grow' }, `${MONTHS[r.month.getMonth()]}'s rota isn't here yet. Drop the files in Drive › Rotas, share them from WhatsApp, or import them, and Opus picks them up.`),
     folder ? h('a', { class: 'btn sm', href: `https://drive.google.com/drive/folders/${folder}`, target: '_blank', rel: 'noopener' }, 'Open Rotas') : h('button', { class: 'btn sm', onClick: () => show('calendar') }, 'Import'),
     h('button', { class: 'btn sm ghost', 'aria-label': 'Dismiss', onClick: () => { try { localStorage.setItem(r.key, '1'); } catch {} render(); } }, '✕'));
 }
@@ -1551,7 +1552,7 @@ function customiseCard() {
 }
 function uiPicker() {
   const u = getUi(), opt = (id, name, note) => h('button', { class: `ui-opt ${u.ui === id ? 'sel' : ''}`, 'aria-pressed': u.ui === id ? 'true' : 'false', onClick: () => setUi({ ui: id }) }, h('span', { class: `ui-thumb ui-${id}` }, h('i'), h('i'), h('b', {}, 'Aa')), h('b', {}, name), h('small', {}, note));
-  return h('div', { class: 'ui-pick' }, h('div', { class: 'title' }, 'Interface on this device'), h('div', { class: 'ui-opts' }, opt('arcade', 'Arcade', '8-bit, the family look'), opt('clean', 'Clean', 'Calm, rounded, dark'), opt('paper', 'Paper', 'Light, for daylight')),
+  return h('div', { class: 'ui-pick' }, h('div', { class: 'title' }, 'Interface on this device'), h('div', { class: 'ui-opts' }, opt('arcade', 'Arcade', '8-bit, the family look'), opt('clean', 'Clean', 'Calm, rounded, dark'), opt('paper', 'Silver', 'Light silver, grey and orange')),
     h('div', { class: 'row', style: { marginTop: '10px' } }, h('span', { class: 'small grow' }, 'Text size'), h('div', { class: 'seg ui-size' }, [['small', 'S'], ['normal', 'M'], ['large', 'L']].map(([k, l]) => h('button', { class: u.size === k ? 'active' : '', 'aria-label': `Text size ${k}`, 'aria-pressed': String(u.size === k), onClick: () => setUi({ size: k }) }, l)))),
     h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'small grow' }, 'Wide-screen cockpit (Today, Calendar and Team side by side)'), h('input', { type: 'checkbox', 'aria-label': 'Wide-screen cockpit', checked: u.cockpit !== false, onChange: (e) => setUi({ cockpit: e.target.checked }) })));
 }
@@ -1736,8 +1737,8 @@ const shiftAlarm = () => { const m = S().settings.alarmShift ?? 0; return m > 0 
 function alarmsCard() {
   const s = S(), sel = (key, opts, def) => { const el = h('select', { 'aria-label': 'Alarm before shifts', onChange: () => store.update(x => ({ ...x, settings: { ...x.settings, [key]: +el.value } })) }, opts.map(([v, l]) => h('option', { value: v }, l))); el.value = String(s.settings[key] ?? def); return el; };
   return h('div', { class: 'card' }, h('div', { class: 'title' }, 'Shifts on your calendar'),
-    h('div', { class: 'small muted' }, 'A web page cannot ring a closed phone, so Mandarin puts your shifts on a Google calendar of their own ("Mandarin Shifts") and your Calendar app rings the alarms. Or export them as an .ics file for any calendar app.'),
-    G.isSignedIn() ? toggleRow('Mirror my shifts into "Mandarin Shifts"', !!s.settings.pushShifts, (on) => { store.update(x => ({ ...x, settings: { ...x.settings, pushShifts: on } })); if (on) refreshAll(true); }) : h('div', { class: 'tiny dim' }, 'Sign in with Google to mirror shifts.'),
+    h('div', { class: 'small muted' }, 'A web page cannot ring a closed phone, so Opus puts your shifts on a Google calendar of their own ("Opus Shifts") and your Calendar app rings the alarms. Or export them as an .ics file for any calendar app.'),
+    G.isSignedIn() ? toggleRow('Mirror my shifts into "Opus Shifts"', !!s.settings.pushShifts, (on) => { store.update(x => ({ ...x, settings: { ...x.settings, pushShifts: on } })); if (on) refreshAll(true); }) : h('div', { class: 'tiny dim' }, 'Sign in with Google to mirror shifts.'),
     h('div', { class: 'field' }, h('label', {}, 'Alarm before each shift (mirror and .ics)'), sel('alarmShift', [[0, 'No alarm'], [60, '1 hour'], [90, '90 minutes'], [120, '2 hours'], [180, '3 hours']], 0)),
     h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onClick: () => exportIcs(startOfDay(new Date())) }, '📅 Export the next 2 months (.ics)')),
     s.settings.pushShifts && s.settings.shiftCalendarId === '' ? null : null);
@@ -1756,14 +1757,14 @@ function renderMore() {
   const signed = G.isSignedIn();
   const cid = h('input', { type: 'text', value: s.settings.clientId, placeholder: '1234567890-xxxx.apps.googleusercontent.com', spellcheck: false, 'aria-label': 'OAuth client ID' });
   out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Google'),
-    h('div', { class: 'small muted' }, 'Drive keeps Mandarin in step on all your devices and with your other apps (My Apps › hub › mandarin). Calendar shows your events next to your shifts.'),
+    h('div', { class: 'small muted' }, 'Drive keeps Opus in step on all your devices and with your other apps (My Apps › hub › mandarin). Calendar shows your events next to your shifts.'),
     h('div', { class: 'row wrap', style: { marginTop: '8px' } },
       signed ? h('button', { class: 'btn', onClick: () => { G.signOut(); saveWatch(null); render(); } }, 'Sign out') : h('button', { class: 'btn primary', onClick: async () => { try { if (cid.value.trim() !== s.settings.clientId) { store.update(x => ({ ...x, settings: { ...x.settings, clientId: cid.value.trim() } }), { remote: false }); await G.init(cid.value.trim()); } await G.signIn({ renew: G.wasSignedIn() }).catch(() => G.signIn()); toast('Signed in', 'ok'); refreshAll(true, { full: true }); } catch (e) { toast(e.message, 'err'); } } }, G.wasSignedIn() ? 'Reconnect Google' : 'Sign in with Google'),
       signed ? h('button', { class: 'btn', onClick: () => refreshAll(true) }, '↻ Sync now') : null),
     signed ? h('div', { class: 'small muted', style: { marginTop: '8px' } }, `${s.google.email || 'signed in'}${s.google.lastSync ? ` · last sync ${new Date(s.google.lastSync).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}`) : null,
     h('details', { class: 'adv' }, h('summary', { class: 'small' }, 'Advanced'), h('div', { class: 'field' }, h('label', {}, 'OAuth client ID (the one Google Cloud client all your apps share)'), cid, h('div', { class: 'tiny dim' }, 'Only the client ID, never the secret. This site must be in the client’s "Authorised JavaScript origins".')),
       h('button', { class: 'btn sm', onClick: async () => { store.update(x => ({ ...x, settings: { ...x.settings, clientId: cid.value.trim() } }), { remote: false }); try { await G.init(cid.value.trim()); toast('Saved', 'ok'); } catch (e) { toast(e.message, 'err'); } } }, 'Save ID'),
-      h('div', { class: 'field', style: { marginTop: '10px' } }, h('label', {}, 'Drive folder'), h('input', { value: s.settings.driveFolder, 'aria-label': 'Drive folder', onChange: (e) => { const v = e.target.value.trim() || 'My Apps'; if (/[\/\\]/.test(v) || v.length > 60) { e.target.value = s.settings.driveFolder; return toast('One folder name only (no “/”)', 'err'); } if (v !== 'My Apps' && !confirm(`Your apps share one folder, “My Apps”. Use “${v}” for Mandarin anyway? Citrus will not see Mandarin's files there.`)) { e.target.value = s.settings.driveFolder; return; } store.update(x => ({ ...x, settings: { ...x.settings, driveFolder: v } })); } }), h('div', { class: 'tiny dim' }, 'Keep “My Apps”: every app reads the hub there. Rotas go in My Apps/Rotas; Mandarin keeps its files in My Apps/hub/mandarin/.')))));
+      h('div', { class: 'field', style: { marginTop: '10px' } }, h('label', {}, 'Drive folder'), h('input', { value: s.settings.driveFolder, 'aria-label': 'Drive folder', onChange: (e) => { const v = e.target.value.trim() || 'My Apps'; if (/[\/\\]/.test(v) || v.length > 60) { e.target.value = s.settings.driveFolder; return toast('One folder name only (no “/”)', 'err'); } if (v !== 'My Apps' && !confirm(`Your apps share one folder, “My Apps”. Use “${v}” for Opus anyway? Citrus will not see Opus's files there.`)) { e.target.value = s.settings.driveFolder; return; } store.update(x => ({ ...x, settings: { ...x.settings, driveFolder: v } })); } }), h('div', { class: 'tiny dim' }, 'Keep “My Apps”: every app reads the hub there. Rotas go in My Apps/Rotas; Opus keeps its files in My Apps/hub/mandarin/.')))));
   if (signed) {
     const cals = rt.calendars;
     out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Calendars to show'),
@@ -1778,26 +1779,26 @@ function renderMore() {
       h('div', { class: 'row', style: { marginTop: '8px' } }, h('button', { class: 'btn sm', onClick: () => mePicker() }, '🔎 Find my row'), s.me ? h('span', { class: 'tiny dim grow' }, `Now: ${s.me.name}${s.me.id ? ` · ID ${s.me.id}` : ''}`) : null)) : h('div', { class: 'muted small' }, Object.keys(s.rotas).length ? 'Only the nurses’ schedule is loaded: import the GP rota to pick your row.' : 'Import a rota first')));
   out.push(alarmsCard());
   if (family()) out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Your apps'),
-    h('div', { class: 'small muted' }, 'Mandarin owns everything from the rotas. It writes hub/mandarin/status.json (what Citrus shows: today, tomorrow, week hours, what is waiting) and shifts.json (your shifts and the roster for the next weeks, for Citrus, Clementine and Calamansi). It reads only the Claude inbox, Citrus’s plan and the contact cards, and never writes into another app’s files.'),
+    h('div', { class: 'small muted' }, 'Opus owns everything from the rotas. It writes hub/mandarin/status.json (what Citrus shows: today, tomorrow, week hours, what is waiting) and shifts.json (your shifts and the roster for the next weeks, for Citrus, Clementine and Calamansi). It reads only the Claude inbox, Citrus’s plan and the contact cards, and never writes into another app’s files.'),
     h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('a', { class: 'btn sm', href: `${CITRUS_URL}?from=mandarin`, target: '_blank', rel: 'noopener' }, '🍊 Open Citrus'), signed ? h('button', { class: 'btn sm', onClick: () => publish().then(() => toast('Published', 'ok')).catch(e => toast(e.message, 'err')) }, 'Publish now') : null)));
   out.push(diagnosticsCard());
   out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Backup and data'),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn', onClick: downloadBackup }, '⬇ Backup'),
-      (() => { const inp = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onChange: async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let j; try { j = JSON.parse(await f.text()); } catch { return toast(`${f.name} is not a backup file (it isn’t JSON)`, 'err'); } if (j?.app !== 'mandarin' && MIG.looksLikeCitrus(j)) { migrationOffered = false; offerMigration(j, f.name); return; } restoreSheet(j, { source: f.name }); } }); return h('span', {}, inp, h('button', { class: 'btn', title: 'A Mandarin backup, or a Citrus backup to bring your work over', onClick: () => inp.click() }, '⬆ Restore or import')); })(),
+      (() => { const inp = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onChange: async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let j; try { j = JSON.parse(await f.text()); } catch { return toast(`${f.name} is not a backup file (it isn’t JSON)`, 'err'); } if (j?.app !== 'mandarin' && MIG.looksLikeCitrus(j)) { migrationOffered = false; offerMigration(j, f.name); return; } restoreSheet(j, { source: f.name }); } }); return h('span', {}, inp, h('button', { class: 'btn', title: 'A Opus backup, or a Citrus backup to bring your work over', onClick: () => inp.click() }, '⬆ Restore or import')); })(),
       preRestore() ? h('button', { class: 'btn', title: `Your data as it was before the restore on ${new Date(preRestore().at).toLocaleString('en-GB')}`, onClick: undoRestore }, '↶ Undo restore') : null,
       signed && family() ? h('button', { class: 'btn', onClick: migrateNow }, '🍊 Bring work over from Citrus') : null,
       h('button', { class: 'btn danger', onClick: eraseSheet }, 'Erase this device…')),
-    h('div', { class: 'tiny dim', style: { marginTop: '10px' } }, `Mandarin ${VERSION} · Scheduler & Work · your data lives in this browser and your own Google Drive.`)));
+    h('div', { class: 'tiny dim', style: { marginTop: '10px' } }, `Opus ${VERSION} · Scheduler & Work · your data lives in this browser and your own Google Drive.`)));
   return out;
 }
 function downloadBackup() { const blob = new Blob([store.exportJSON()], { type: 'application/json' }); const a = h('a', { href: URL.createObjectURL(blob), download: `mandarin-backup-${keyOf(new Date())}.json` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
-/** Mandarin's own keys on this origin. */
+/** Opus's own keys on this origin. */
 const ownKeys = () => { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('mandarin.')) out.push(k); } } catch {} return out; };
 function eraseSheet() {
   const signed = G.isSignedIn() || G.wasSignedIn();
-  const { close } = sheet([h('h2', {}, 'Erase Mandarin on this device?'),
-    h('p', { class: 'small' }, `This removes Mandarin's data from this browser only: rotas, corrections, postings, logs, career, settings and the interface choice (${ownKeys().length} saved items).`),
+  const { close } = sheet([h('h2', {}, 'Erase Opus on this device?'),
+    h('p', { class: 'small' }, `This removes Opus's data from this browser only: rotas, corrections, postings, logs, career, settings and the interface choice (${ownKeys().length} saved items).`),
     h('p', { class: 'small muted' }, signed ? 'Your Google Drive copy is not touched. If you sign in again here, the next sync brings everything back from Drive.' : 'You are not using Google sync, so nothing else holds a copy: download a backup first if you may want it back.'),
     h('div', { class: 'row wrap sh-foot' },
       h('button', { class: 'btn', onClick: downloadBackup }, '⬇ Backup first'),

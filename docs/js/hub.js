@@ -1,7 +1,7 @@
-// What Mandarin tells the other apps (pure, no DOM). Two small files in My Apps/hub/mandarin:
+// What Opus tells the other apps (pure, no DOM). Two small files in My Apps/hub/mandarin:
 //  - status.json  (HUB.md contract v2): the one-line summary, today, next, metrics, pending items and deep links Citrus shows.
 //  - shifts.json  your shifts for the coming weeks and the roster by rota key, so Citrus, Clementine and Calamansi can plan
-//                 around work without parsing rotas themselves. Mandarin is the only app that owns rota data.
+//                 around work without parsing rotas themselves. Opus is the only app that owns rota data.
 // Neither file carries pay, contracts, phone numbers or anything about patients.
 import { dayInfo, myDay } from './model.js';
 import { interpretCode } from './rota-parser.js';
@@ -61,7 +61,7 @@ export function buildStatus(s, now = new Date(), extra = {}) {
   const tail = md.overnightTail && now < md.overnightTail.window.end ? md.overnightTail : null;
   const bits = [];
   if (tail) bits.push(`on ${tail.code} until ${hm(tail.window.end.getHours() * 60 + tail.window.end.getMinutes())}`);
-  if (today) bits.push(`today ${shiftWords(today)}`); else if (!s.me) bits.push('pick your row in Mandarin'); else bits.push('no rota for today');
+  if (today) bits.push(`today ${shiftWords(today)}`); else if (!s.me) bits.push('pick your row in Opus'); else bits.push('no rota for today');
   const nightToday = today?.kind === 'work' && today.type === 'N';
   if (tmr) bits.push(nightToday && tmr.kind !== 'work' ? `tomorrow post-night (off from ${today.end || 'morning'})` : `tomorrow ${shiftWords(tmr)}`);
   // this Sunday–Saturday week against the weekly limit
@@ -75,7 +75,7 @@ export function buildStatus(s, now = new Date(), extra = {}) {
   const unlogged = SL.unlogged(s, now, 3); if (unlogged.length) pending.push(`${unlogged.length} shift${unlogged.length > 1 ? 's' : ''} to log`);
   for (const c of K.dueSoon(s, now, K.WARN_DAYS)) pending.push(`${c.name} ${K.dueWords(c.days)}`);
   if (extra.unposted) pending.push(`${extra.unposted} nurses not posted for tomorrow`);
-  if (extra.inbox) pending.push(`${extra.inbox} proposal${extra.inbox > 1 ? 's' : ''} waiting in Mandarin`);
+  if (extra.inbox) pending.push(`${extra.inbox} proposal${extra.inbox > 1 ? 's' : ''} waiting in Opus`);
   if (extra.nextMonthMissing) pending.push(`${extra.nextMonthMissing} rota not loaded yet`);
   const next = tail ? { title: `Finish ${tail.code}`, minutes: Math.max(0, Math.round((tail.window.end - now) / 60000)) }
     : today?.kind === 'work' && md.today && now < md.today.window.end ? { title: `${today.code} ${today.site || ''}`.trim(), minutes: today.minutes || 0, at: md.today.window.start.toISOString() }
@@ -88,7 +88,7 @@ export function buildStatus(s, now = new Date(), extra = {}) {
   const avg = SL.monthAverage(s, now); if (avg) metrics.push({ key: 'shift-rating', label: 'Shift rating (month)', value: avg, goal: 5, unit: '/5', date: keyOf(now) });
   const base = SITE_URL;
   const actions = [
-    { id: 'today', label: 'Today at work', url: `${base}#today`, icon: '🍊' },
+    { id: 'today', label: 'Today at work', url: `${base}#today`, icon: '🗓️' },
     { id: 'calendar', label: 'Calendar', url: `${base}#calendar`, icon: '📅' },
     { id: 'nurses', label: 'Post nurses', url: `${base}#nurses`, icon: '💉', minutes: 5 },
     { id: 'log', label: 'Log last shift', url: `${base}#log`, icon: '📝', minutes: 2 },
@@ -97,8 +97,8 @@ export function buildStatus(s, now = new Date(), extra = {}) {
   ];
   const doneToday = !today || today.kind !== 'work' || (md.today && now >= md.today.window.end && !!s.shiftLog?.[keyOf(now)]);
   return {
-    app: 'mandarin', title: 'Mandarin', icon: '🍊', color: '#ff8a1f', url: base, contract: CONTRACT,
-    drive: { byTag: true },   // Mandarin finds its folders by appProperties.citrusApp: Citrus may move them (claude/drive-layout.md)
+    app: 'mandarin', title: 'Opus', icon: '🗓️', color: '#8a919c', url: base, contract: CONTRACT,
+    drive: { byTag: true },   // Opus finds its folders by appProperties.citrusApp: Citrus may move them (claude/drive-layout.md)
     updatedAt: now.toISOString(),
     summary: bits.join(' · ').slice(0, 140),
     today: { date: keyOf(now), done: !!doneToday },

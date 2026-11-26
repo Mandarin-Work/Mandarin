@@ -1,7 +1,7 @@
-// Taking over the work parts of Citrus (pure). Mandarin reads My Apps/hub/citrus/state.json (or a Citrus backup file) and copies
+// Taking over the work parts of Citrus (pure). Opus reads My Apps/hub/citrus/state.json (or a Citrus backup file) and copies
 // what it now owns: who you are, the rotas, corrections and swaps, nurse postings and heard tips, schedule-update briefs, career,
 // the proposals you already decided on, and the work settings. It never writes into Citrus's file; Citrus drops its copies once
-// Mandarin is live. Running it twice is harmless: the copy is merged record by record, newest edit wins.
+// Opus is live. Running it twice is harmless: the copy is merged record by record, newest edit wins.
 import { mergeStates, sanitize } from './store.js';
 import { interpretCode } from './rota-parser.js';
 
@@ -12,7 +12,7 @@ const SETTINGS = ['nurseStaffing', 'nurseLeads', 'labor', 'day', 'alarmShift', '
 const RULES = ['sleepStart', 'sleepHours', 'wakeMin', 'postNightRecoveryUntil', 'preShiftBufferMin', 'postShiftBufferMin', 'commute'];
 const INBOX_TYPES = new Set(['posting', 'swap', 'nurse']);
 
-/** The work part of a Citrus state, shaped as a Mandarin state. → {part, counts} (part is null when there is nothing to take). */
+/** The work part of a Citrus state, shaped as a Opus state. → {part, counts} (part is null when there is nothing to take). */
 export function workPart(citrus) {
   if (!isObj(citrus) || !isObj(citrus.rotas)) return { part: null, counts: {} };
   const c = sanitize(citrus), part = { updatedAt: +c.updatedAt || 0, stamps: {}, deleted: {}, settings: {}, rules: {} }, counts = {};
@@ -54,6 +54,6 @@ export function describe(counts) {
 }
 
 const CITRUS_ONLY = ['tasks', 'goals', 'plan', 'contacts', 'friends', 'memos', 'media', 'notes', 'dayLog', 'habits', 'aims', 'study', 'chores', 'birthdays'];
-/** A backup that is not Mandarin's own: anything without app:"mandarin" that holds a Citrus-only key, or has no app at all
- *  (a lean Citrus backup with no tasks was restored as Mandarin's and pulled contacts and mood notes in: beta T5-06). */
+/** A backup that is not Opus's own: anything without app:"mandarin" that holds a Citrus-only key, or has no app at all
+ *  (a lean Citrus backup with no tasks was restored as Opus's and pulled contacts and mood notes in: beta T5-06). */
 export function looksLikeCitrus(j) { return isObj(j) && j.app !== 'mandarin' && (!j.app || j.app === 'citrus' || CITRUS_ONLY.some(k => k in j)); }

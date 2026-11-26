@@ -1,4 +1,4 @@
-// How Mandarin's data is laid out on Drive (the family cloud model, claude/cloud-model.md): a small core file (state.json:
+// How Opus's data is laid out on Drive (the family cloud model, claude/cloud-model.md): a small core file (state.json:
 // settings, me, rules, CV, tombstones, edit times) and every record (rotas, corrections, postings, shift log, jobs, pay…) spread
 // over 16 part files (part-00.json … part-15.json) by a hash of the record's collection and id. Logging a shift or fixing a day
 // changes one part, so one small file is uploaded instead of every rota; a sync where another device changed one thing downloads

@@ -1,4 +1,4 @@
-// Single source of truth for Mandarin. Persists to localStorage immediately and to Google Drive (My Apps/hub/mandarin/state.json) when signed in.
+// Single source of truth for Opus. Persists to localStorage immediately and to Google Drive (My Apps/hub/mandarin/state.json) when signed in.
 // Three promises: a malformed record never reaches the views (sanitize on load, restore and merge), a merge of two devices
 // never drops an edit (every collection merges per record or per field, by edit time), and a damaged localStorage copy is
 // kept and recovered instead of silently replaced.

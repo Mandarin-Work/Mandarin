@@ -1,4 +1,4 @@
-/* Mandarin — the citrus family look (Manrope, ink surfaces, orange), with Arcade / Clean / Paper. Phone first; a left rail + columns from 900px. */
+/* Opus — the citrus family look (Manrope, ink surfaces, orange), with Arcade / Clean / Paper. Phone first; a left rail + columns from 900px. */
 :root {
   --ink: #0c0d12; --bg: #0f1117; --bg2: #161925; --card: #1a1e2b; --card2: #222738; --line: #2a3043; --line2: #343b52;
   --text: #f3f2ee; --muted: #a0a6b8; --dim: #8a91a8;   /* --dim ≥ 4.5:1 on cards at 11px (beta T09-15, T10-25) */
@@ -198,7 +198,7 @@ nav.tabs button.active { color: var(--orange); }
   nav.tabs button { flex: 0 0 auto; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; width: 100%; }
   nav.tabs button.active { background: var(--orange-soft); }
   nav.tabs button svg { width: 20px; height: 20px; }
-  nav.tabs::before { content: "Mandarin"; position: absolute; top: 26px; left: 24px; font-weight: 800; font-size: 18px; letter-spacing: -.02em; color: var(--text); }
+  nav.tabs::before { content: "Opus"; position: absolute; top: 26px; left: 24px; font-weight: 800; font-size: 18px; letter-spacing: -.02em; color: var(--text); }
   nav.tabs::after { content: "1–6 tabs · / search · r sync · ? all shortcuts"; position: absolute; bottom: 18px; left: 24px; right: 12px; color: var(--dim); font-size: 11.5px; line-height: 1.4; }
   .topbar .brand { display: none; }
   .sheet { border-radius: 20px; max-width: 640px; margin-bottom: 4vh; }
@@ -1361,7 +1361,7 @@ nav.tabs .rail-only { display: none; }
 
 nav.tabs button[hidden] { display: none !important; }
 
-/* ═════════ Mandarin (16/11/2026) ═════════ */
+/* ═════════ Opus (16/11/2026) ═════════ */
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 360px) { .grid3 { grid-template-columns: 1fr 1fr; } }
 .back-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
@@ -1549,3 +1549,25 @@ nav.tabs button.active::after { content: ""; position: absolute; bottom: 3px; le
 /* the update banner: above the tab bar, never covering a sheet's buttons */
 .update-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabh, 72px) + 12px + env(safe-area-inset-bottom)); z-index: 60; display: flex; gap: 10px; align-items: center; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--card2); border: 1px solid var(--orange); box-shadow: 0 8px 28px rgba(0,0,0,.35); max-width: calc(100vw - 24px); font-size: 14px; }
 @media (min-width: 900px) { .update-bar { bottom: 20px; } }
+
+/* ════════════════════════════════════════ Opus (26/11/2026): light silver, grey and orange. The Paper interface becomes Silver:
+   silver page, white-ish cards, graphite text, grey lines; orange stays for the signature marks, "now" and the main action. */
+:root[data-ui="paper"] { --ink: #E9EBEE; --bg: #E9EBEE; --bg2: #F4F5F7; --card: #F8F9FA; --card2: #EEF0F2; --line: #CDD1D6; --line2: #B5BAC1; --text: #23262B; --muted: #555B64; --dim: #5D636C;
+  --orange: #F2780F; --orange2: #A9520A; --orange-soft: rgba(242, 120, 15, .13); --night: #46508f; --night-soft: rgba(70, 80, 143, .12); --shadow: 0 1px 2px rgba(35, 38, 43, .06), 0 6px 16px rgba(35, 38, 43, .06); }
+:root[data-ui="paper"] body { background: linear-gradient(180deg, #F1F2F4 0, #E9EBEE 240px); background-attachment: fixed; }
+:root[data-ui="paper"] .topbar { background: linear-gradient(#F1F2F4 75%, transparent); }
+:root[data-ui="paper"] nav.tabs { background: rgba(244, 245, 247, .92); border-color: var(--line); }
+:root[data-ui="paper"] .card { border-color: var(--line); }
+:root[data-ui="paper"] .btn.primary { background: #3d4249; border-color: #3d4249; color: #fff; }
+:root[data-ui="paper"] .btn.primary:hover { background: #2c3035; }
+/* the rota-grid mark */
+.mark.grid .g-frame { fill: #fff; stroke: #9aa1ab; stroke-width: 1.6; }
+.mark.grid .g-head { fill: #6b717b; }
+.mark.grid .g-cells rect { fill: #c9cdd3; }
+.mark.grid .g-today { fill: var(--sig); }
+.topbar:has(.sync.busy) .brand .mark.grid { animation: none; }
+.topbar:has(.sync.busy) .brand .mark.grid .g-today { animation: g-pulse 1.2s ease-in-out infinite; }
+@keyframes g-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .topbar:has(.sync.busy) .brand .mark.grid .g-today { animation: none; } }
+:root:not([data-ui="paper"]) .mark.grid .g-frame { fill: #2a2d33; stroke: #8a919c; } :root:not([data-ui="paper"]) .mark.grid .g-cells rect { fill: #5b616b; }
+@media (min-width: 900px) { nav.tabs::before { background-image: url("../icons/icon.svg"); border-radius: 6px; } }

@@ -1,6 +1,6 @@
 // One day as busy intervals (pure): the shift with commute and getting ready, sleep (pulled forward before an early start,
 // recovery after a night, a nap before the first night), calendar events and the blocks Citrus planned. Drawn by the day dial.
-// Taken from Citrus's planner when Mandarin split off; the planner itself stays in Citrus.
+// Taken from Citrus's planner when Opus split off; the planner itself stays in Citrus.
 import { myDay, isNurseRota } from './model.js';
 import { keyOf, addDays, startOfDay, fmtMin } from './util.js';
 
@@ -116,7 +116,7 @@ export function dayBusy(state, date, events = [], planBlocks = [], cache = null)
     const s = Math.max(0, Math.round((ev.start - s0) / 60000)), e = Math.min(1440, Math.round((ev.end - s0) / 60000));
     if (e > 0 && s < 1440) add(s, e, ev.title, 'event');
   }
-  // blocks Citrus planned for this day (read from hub/citrus/plan.json; Mandarin never edits them)
+  // blocks Citrus planned for this day (read from hub/citrus/plan.json; Opus never edits them)
   for (const p of planBlocks || []) if (Number.isFinite(p.start) && Number.isFinite(p.end)) add(p.start, p.end, p.title, 'plan', { app: p.app, color: p.color });
 
   busy.sort((a, b) => a.start - b.start);

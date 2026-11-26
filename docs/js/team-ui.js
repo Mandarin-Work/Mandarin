@@ -30,7 +30,7 @@ function withCard(compact) {
   const favs = list.filter(x => x.fav), top = compact ? [...favs, ...list.filter(x => !x.fav)].slice(0, 6) : list;
   return h('div', { class: 'card tw-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, compact ? 'Who you work with' : `Colleagues you share shifts with (${list.length})`), compact ? h('button', { class: 'btn sm ghost', onClick: () => { part = 'with'; ctx.go('team'); } }, 'All') : null),
     h('div', { class: 'list' }, top.map(row)),
-    !compact && !favs.length ? h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'Tap ☆ to star the colleagues you like working with: they lead every list, show on Today, and the evening before a shift Mandarin tells you when they are on.') : null);
+    !compact && !favs.length ? h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'Tap ☆ to star the colleagues you like working with: they lead every list, show on Today, and the evening before a shift Opus tells you when they are on.') : null);
 }
 function withView() {
   const s = S();

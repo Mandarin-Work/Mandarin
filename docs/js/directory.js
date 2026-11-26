@@ -1,7 +1,7 @@
 // Contact cards belong to Clementine (Social & People): phone, WhatsApp, Snapchat, Instagram, birthdays and notes.
-// Mandarin links people by rota key only. It keeps a read-only copy of the cards on this device (never synced, never written
+// Opus links people by rota key only. It keeps a read-only copy of the cards on this device (never synced, never written
 // back), taken from Clementine's state when it exists and from Citrus's until then, so Call and WhatsApp keep working.
-// The rota's own mobile number is rota data and stays Mandarin's.
+// The rota's own mobile number is rota data and stays Opus's.
 import { phoneInUse, dialable } from './people-logic.js';
 
 const KEY = 'mandarin.directory';

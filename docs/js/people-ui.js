@@ -1,6 +1,6 @@
 // People: one directory for every schedule you have (GPs, ER specialists, nurses), the nurses' postings board, and who will
 // work with you. Used by Team / Nurses, the day sheet and Today. Contact cards (numbers, socials, notes) belong to Clementine:
-// Mandarin shows a read-only copy (directory.js) and the rota's own number, and links people by rota key only.
+// Opus shows a read-only copy (directory.js) and the rota's own number, and links people by rota key only.
 import { h, toast, keyOf, fromKey, addDays, startOfDay, relDay, fmtDur, DAY_SHORT, MONTHS } from './util.js';
 const initials = (n) => String(n).replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 import { dayInfo, allPeople, isMe } from './model.js';
@@ -45,8 +45,8 @@ export function reachRow(p, key, size = 'sm') {
 export function contactSheet(p, key) {
   const src = DIR.source(), url = ctx.cardUrl?.(key) || '';
   ctx.sheet([h('h2', {}, p.name), h('p', { class: 'small' }, 'Numbers, WhatsApp, Snapchat, Instagram, birthdays and notes live in one place for every app: ', h('b', {}, 'Clementine'), src === 'citrus' ? ' (in Citrus › Social until Clementine is ready).' : '.'),
-    h('p', { class: 'small muted' }, `Mandarin shows a read-only copy${DIR.syncedAt() ? `, last taken ${new Date(DIR.syncedAt()).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}, and the number from the rota.`),
-    url ? h('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener' }, `Edit in ${src === 'clementine' ? 'Clementine' : 'Citrus'} ▸`) : h('div', { class: 'tiny dim' }, 'Sign in with Google so Mandarin can read the cards.')]);
+    h('p', { class: 'small muted' }, `Opus shows a read-only copy${DIR.syncedAt() ? `, last taken ${new Date(DIR.syncedAt()).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}, and the number from the rota.`),
+    url ? h('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener' }, `Edit in ${src === 'clementine' ? 'Clementine' : 'Citrus'} ▸`) : h('div', { class: 'tiny dim' }, 'Sign in with Google so Opus can read the cards.')]);
 }
 const personUnits = (key) => { const u = []; for (const r of Object.values(S().rotas)) if (r.people.some(x => ctx.personKeyOf(x) === key)) u.push(r.unitKind); return u; };
 
@@ -194,7 +194,7 @@ function pasteSheet(date, text = '') {
   ta.addEventListener('input', paint); paint();
   ctx.sheet([h('h2', {}, `Paste postings · ${dayLabel(date)}`), h('div', { class: 'small muted' }, 'Paste the message with the postings. Names are matched to the nurses on shift that day; nothing is saved until you choose.'), field('Message', ta), field('From', src), out, h('div', { class: 'row wrap', style: { marginTop: '10px' } }, b1, b2)]);
 }
-/** A posting message shared to Mandarin (phone Share menu): opens Paste postings with it, for tomorrow after noon, today before. */
+/** A posting message shared to Opus (phone Share menu): opens Paste postings with it, for tomorrow after noon, today before. */
 export function pasteFromShare(text) { const now = new Date(), d = startOfDay(now.getHours() >= 12 ? addDays(now, 1) : now); nDate = d; pasteSheet(d, String(text || '').slice(0, 4000)); }
 let swipeX = null;
 export function renderNurses() {

@@ -82,7 +82,7 @@ export async function shareImage(y, mo) {
   ly += 44; g.fillStyle = c.muted.css; g.font = F(500, 24); let line = '';
   for (const [k, v] of [...sites].sort()) { const piece = `${k} ${v}`; if (g.measureText(line + '   ' + piece).width > W - 120 && line) { g.fillText(line, 60, ly); ly += 34; line = piece; } else line = line ? `${line}   ${piece}` : piece; }
   if (line) g.fillText(line, 60, ly);
-  g.fillStyle = c.muted.css; g.font = F(600, 22); g.textAlign = 'right'; g.fillText('Mandarin', W - 60, H - 34);
+  g.fillStyle = c.muted.css; g.font = F(600, 22); g.textAlign = 'right'; g.fillText('Opus', W - 60, H - 34);
   const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (!blob) return toast('Could not make the picture', 'err'); const file = new File([blob], `rota-${y}-${String(mo).padStart(2, '0')}.png`, { type: 'image/png' });
   try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: `${MONTHS[mo - 1]} rota` }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
   const a = h('a', { href: URL.createObjectURL(blob), download: file.name }); a.click(); toast('Picture saved');

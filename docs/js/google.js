@@ -1,19 +1,19 @@
-// Google for Mandarin: sign-in (Google Identity Services token client), Calendar and Drive.
+// Google for Opus: sign-in (Google Identity Services token client), Calendar and Drive.
 // One Cloud project / web client for all the apps (Yuzu, Mephisto, Orange, Sinus…), no backend, no secret.
 //
 // Sign-in: the first connect shows Google's consent window. Afterwards a renewal (`prompt: ''`) goes through without a
 // screen, but phones only let Google's window open inside a tap — so renewals happen on the next tap anywhere in the
 // app (see renewOnTap), never from a timer. The one-hour token lives in localStorage on this device only.
 //
-// Drive layout (HUB.md): My Apps/Rotas/ (Mandarin owns these files) · My Apps/hub/mandarin/{state,status,shifts}.json ·
-// My Apps/hub/mandarin/backups/state-YYYY-MM-DD.json. Mandarin only READS other apps' files (citrus state for the one-time
+// Drive layout (HUB.md): My Apps/Rotas/ (Opus owns these files) · My Apps/hub/mandarin/{state,status,shifts}.json ·
+// My Apps/hub/mandarin/backups/state-YYYY-MM-DD.json. Opus only READS other apps' files (citrus state for the one-time
 // migration and its plan.json, claude/status.json for proposals); it never writes into another app's folder.
 //
 // What keeps it fast and solid:
 //  - folder ids cached by path and verified once per app session (one request for the deepest folder vouches for the path)
 //  - one in-flight lookup per path (parallel steps never create twin folders); writes to one file are queued
 //  - the Drive changes feed answers "anything new?" in one request; only what changed is read again
-//  - every file Mandarin writes carries a content fingerprint (appProperties.h): identical content is never re-uploaded,
+//  - every file Opus writes carries a content fingerprint (appProperties.h): identical content is never re-uploaded,
 //    and other devices can tell what changed from the changes feed without downloading
 //  - state.json is written only after checking nobody else wrote it since we read it (else: pull, merge, write)
 //  - duplicates (a create whose answer was lost) are healed: newest wins, the rest go to the trash
@@ -122,7 +122,7 @@ const MODE_KEY = 'mandarin.google.mode';      // 'redirect' after a popup failed
 const BACK_KEY = 'mandarin.google.back';      // {state, hash, at} while away at Google
 export const returnAddress = () => location.origin + location.pathname.replace(/index\.html$/, '');
 const installed = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches || navigator.standalone === true; } catch { return false; } };
-// Mandarin: the same-window sign-in is used only after Google's window lost its answer once on this device (the return address
+// Opus: the same-window sign-in is used only after Google's window lost its answer once on this device (the return address
 // must be listed in the OAuth client first; an installed app does not switch by itself, so a missing entry can't lock anyone out)
 export function redirectMode() { try { if (localStorage.getItem(MODE_KEY) === 'redirect') return true; } catch {} return false; }
 export const isInstalled = installed;
@@ -196,7 +196,7 @@ const SAFE = /^(GET|HEAD|PATCH|PUT|DELETE)$/i;
 /** Authenticated fetch: retries what can be retried, plain-word errors, a 401 asks for a tap. `raw` returns bytes. */
 async function gfetch(url, opts = {}) {
   if (!isSignedIn()) { if (wasSignedIn()) auth.needsSignIn = true; throw new GoogleError(wasSignedIn() ? 'Google needs a tap to reconnect.' : 'Not signed in to Google.', { status: 401, auth: true }); }
-  if (navigator.onLine === false) throw new GoogleError('You\'re offline — nothing is lost; Mandarin syncs when you\'re back.', { network: true, retryable: true });
+  if (navigator.onLine === false) throw new GoogleError('You\'re offline — nothing is lost; Opus syncs when you\'re back.', { network: true, retryable: true });
   const method = opts.method || 'GET';
   let res, msg = '';
   for (let attempt = 0; ; attempt++) {
@@ -209,7 +209,7 @@ async function gfetch(url, opts = {}) {
       clearTimeout(timer); if (e?.name === 'AbortError') stats.timeouts = (stats.timeouts || 0) + 1;
       // a dropped connection: repeat requests that are safe to send twice, for ~25 s
       if ((SAFE.test(method) || opts.retrySafe) && attempt < 5) { stats.retries++; await backoff(attempt); continue; }
-      fail(e?.name === 'AbortError' ? 'Timed out' : 'Network error'); throw new GoogleError(e?.name === 'AbortError' ? 'Google took too long to answer — Mandarin tries again shortly.' : 'Google couldn\'t be reached — the connection dropped.', { network: true, retryable: true });
+      fail(e?.name === 'AbortError' ? 'Timed out' : 'Network error'); throw new GoogleError(e?.name === 'AbortError' ? 'Google took too long to answer — Opus tries again shortly.' : 'Google couldn\'t be reached — the connection dropped.', { network: true, retryable: true });
     }
     clearTimeout(timer);
     msg = '';
@@ -227,7 +227,7 @@ async function gfetch(url, opts = {}) {
   if (!msg) { try { msg = (await res.clone().json())?.error?.message || ''; } catch {} }
   if (res.status === 401 || (res.status === 403 && /insufficient|scope/i.test(msg))) { expireToken(); fail('Sign-in expired'); throw new GoogleError('Google needs a tap to reconnect.', { status: res.status, auth: true }); }
   fail(`${res.status} ${msg.trim() || res.statusText}`);
-  throw new GoogleError(res.status === 404 ? 'Not found on Drive.' : res.status >= 500 || res.status === 429 ? `Google is busy (${res.status}) — Mandarin tries again later.` : `Google ${res.status}: ${msg.trim() || res.statusText}`, { status: res.status, retryable: res.status >= 500 || res.status === 429 });
+  throw new GoogleError(res.status === 404 ? 'Not found on Drive.' : res.status >= 500 || res.status === 429 ? `Google is busy (${res.status}) — Opus tries again later.` : `Google ${res.status}: ${msg.trim() || res.statusText}`, { status: res.status, retryable: res.status >= 500 || res.status === 429 });
 }
 function fail(m) { stats.errors++; stats.lastError = m; stats.lastErrorAt = Date.now(); }
 
@@ -258,13 +258,13 @@ function normalizeEvent(e, calendarId) {
 export async function createEvent(calendarId, { title, start, end, description = '', location = '', tag = '', colorId, key = '', reminders = null, recurrence = null, timeZone = '' }) {
   const body = { summary: title, description, location, start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, extendedProperties: { private: { mandarin: tag || 'event', ...(key ? { key } : {}) } } };
   if (colorId) body.colorId = colorId;
-  // alarms: minutes before the start, as pop-ups (your phone's Calendar app rings them even when Mandarin is closed)
+  // alarms: minutes before the start, as pop-ups (your phone's Calendar app rings them even when Opus is closed)
   if (Array.isArray(reminders)) body.reminders = { useDefault: false, overrides: reminders.slice(0, 5).map(m => ({ method: 'popup', minutes: Math.max(0, Math.min(40320, +m || 0)) })) };
   if (Array.isArray(recurrence) && recurrence.length) { const tz = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; body.recurrence = recurrence; body.start = { dateTime: start.toISOString(), timeZone: tz }; body.end = { dateTime: end.toISOString(), timeZone: tz }; }
   const j = await gfetch(`${CAL}/calendars/${encodeURIComponent(calendarId)}/events`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return normalizeEvent(j, calendarId);
 }
-/** Find an event Mandarin created earlier by its key (so a create whose answer was lost isn't made twice). */
+/** Find an event Opus created earlier by its key (so a create whose answer was lost isn't made twice). */
 export async function findEventByKey(calendarId, key, from, to) {
   const q = new URLSearchParams({ privateExtendedProperty: `key=${key}`, timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', maxResults: '5' });
   const j = await gfetch(`${CAL}/calendars/${encodeURIComponent(calendarId)}/events?${q}`);
@@ -289,7 +289,7 @@ export async function ensureCalendar(name) {
   const j = await gfetch(`${CAL}/calendars`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ summary: name, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
   return j.id;
 }
-/** Make the Mandarin-tagged events in a range match `wanted` (creates the missing, deletes the extra, leaves the rest). */
+/** Make the Opus-tagged events in a range match `wanted` (creates the missing, deletes the extra, leaves the rest). */
 export async function syncTaggedEvents(calendarId, tag, from, to, wanted) {
   const existing = (await listEvents(calendarId, from, to)).filter(e => e.tag === tag);
   const key = (e) => `${e.title}|${e.start.toISOString()}|${e.end.toISOString()}`;
@@ -454,10 +454,10 @@ const P = (root) => ({ rotas: [root, 'Rotas'], hub: [root, 'hub'], me: [root, 'h
 
 // ════════════════════════════════════════ folders found by tag (claude/drive-layout.md, 17/11/2026)
 // Every app folder carries appProperties.citrusApp = "<id>". Citrus may move and rename them into Citrus/…; a tag survives that,
-// a path does not. Mandarin never moves or renames a folder: it only follows the tag.
+// a path does not. Opus never moves or renames a folder: it only follows the tag.
 export const BY_TAG = true;
 const TAG_PATH = { mandarin: (r) => P(r).me, rotas: (r) => P(r).rotas };           // the old place, for an untagged Drive
-const OWN_TAGS = new Set(['mandarin', 'rotas']);                                    // folders Mandarin may create (and tag) itself
+const OWN_TAGS = new Set(['mandarin', 'rotas']);                                    // folders Opus may create (and tag) itself
 const tagChecked = new Set(), tagInflight = new Map();
 export const tagStats = { byTag: {}, fallback: {} };
 async function taggedFolder(tag) {
@@ -469,7 +469,7 @@ async function tagIt(id, tag) {
   await gfetch(`${DRIVE}/files/${encodeURIComponent(id)}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: { citrusApp: tag } }) });
 }
 /** The folder for an app id ('mandarin', 'rotas', 'citrus', 'claude', 'clementine' …): by tag first, checked once a session;
- *  otherwise the old path My Apps/hub/<id> (My Apps/Rotas). Mandarin's own folders are created there and tagged at once;
+ *  otherwise the old path My Apps/hub/<id> (My Apps/Rotas). Opus's own folders are created there and tagged at once;
  *  another app's folder is never created. Never creates by path once a tagged folder exists anywhere. */
 export function appFolder(root, tag, { create = OWN_TAGS.has(tag) } = {}) {
   const key = `tag:${tag}`;
@@ -501,7 +501,7 @@ const meDir = (root) => appFolder(root, APP);
 const rotasDir = (root) => appFolder(root, 'rotas');
 const backupsDir = async (root, create = true) => { const me = await meDir(root); return me ? subFolder(me, 'backups', create) : null; };
 
-/** Folder ids Mandarin watches in the changes feed: the rotas, its own folder, and the folders of the apps it reads. */
+/** Folder ids Opus watches in the changes feed: the rotas, its own folder, and the folders of the apps it reads. */
 export async function watchedFolders(root) {
   const [rotas, me] = await Promise.all([rotasDir(root), meDir(root)]);
   const [citrus, claude, clementine, hub] = await Promise.all(['citrus', 'claude', 'clementine'].map(t => appFolder(root, t, { create: false }).catch(() => null)).concat(ensurePath(P(root).hub, { create: false }).catch(() => null)));
@@ -528,7 +528,7 @@ export async function uploadRota(root, name, blob, fileId = null) {
   return r;
 }
 
-/** Mandarin's small public files in hub/mandarin: status.json (what Citrus shows) and shifts.json (what every app reads). */
+/** Opus's small public files in hub/mandarin: status.json (what Citrus shows) and shifts.json (what every app reads). */
 export async function writeOwnFile(root, name, obj, { omit = ['updatedAt'] } = {}) { const dir = await meDir(root); return putJson(dir, name, obj, { omit, healTwins: true }); }
 
 /** Another app's JSON file, read only: hub/<app>/<name>. null when it is not there. Twins are left alone (not ours to tidy). */
@@ -539,7 +539,7 @@ export async function readOtherFile(root, app, name) {
   return data && typeof data === 'object' ? { data, modifiedTime: file.modifiedTime, id: file.id } : null;
 }
 
-// ── Mandarin's own state: read with its revision, written only if nobody else wrote it since
+// ── Opus's own state: read with its revision, written only if nobody else wrote it since
 // ════════════════════════════════════════ state on Drive: core + 16 parts (cloudparts.js, claude/cloud-model.md)
 // Every file we write carries its own revision (appProperties.rev) and a fingerprint (.h): one folder listing tells which files
 // another device wrote since we last read them; only those are downloaded, and only files whose content changed are uploaded.
@@ -668,7 +668,7 @@ export async function scanDrive(root) {
     for (const [key, group] of byName) {
       const isDir = key.startsWith('d:'); const name = key.slice(2);
       if (isDir) report.folders += group.length; else report.files += group.length;
-      // Mandarin fixes what it owns (Rotas/, hub/mandarin/); every other app's folder is shown, never touched
+      // Opus fixes what it owns (Rotas/, hub/mandarin/); every other app's folder is shown, never touched
       const ours = (depth === 0 && name === 'Rotas') || (depth === 1 && path[1] === 'hub' && name === 'mandarin') || (depth > 1 && path[2] === 'mandarin') || (depth === 1 && path[1] === 'Rotas');
       if (group.length > 1) (isDir ? report.twinFolders : report.twinFiles).push({ path: [...path, name].join('/'), fixable: ours, items: group.map(g => ({ id: g.id, modifiedTime: g.modifiedTime, createdTime: g.createdTime, size: +g.size || 0 })) });
       if (depth < 3) report.tree.push(`${'  '.repeat(depth)}${isDir ? '▸' : '·'} ${name}${group.length > 1 ? ` ×${group.length}` : ''}${ours || (depth === 0 && name === 'hub') ? '' : isDir ? '  (its app looks after it)' : ''}`);

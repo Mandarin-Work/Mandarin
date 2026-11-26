@@ -1,5 +1,5 @@
 // CV builder and lessons from past jobs (pure).
-// The CV is built from what Mandarin already knows (jobs, licences, CME) plus a few lines of your own (state.cv), as a
+// The CV is built from what Opus already knows (jobs, licences, CME) plus a few lines of your own (state.cv), as a
 // self-contained printable page. Lessons: when you weigh an offer, past jobs you rated badly or would not repeat speak up.
 import { jobList, ASPECTS } from './career.js';
 import { credList, cmeProgress, KIND_LABEL, credState } from './creds.js';

@@ -1,12 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#12141f"/>
-  <g transform="translate(256 256)">
-    <circle r="184" fill="#ff7a1a"/>
-    <circle r="148" fill="#ffd9b8"/>
-    <path d="M0 0L128.2 74A148 148 0 0 1 0 148Z" fill="#c74e00"/>
-    <g stroke="#ff7a1a" stroke-width="16" stroke-linecap="round" fill="none">
-      <path d="M0 0V-148M0 0L128.2 -74M0 0L128.2 74M0 0V148M0 0L-128.2 74M0 0L-128.2 -74"/>
-    </g>
-    <circle r="22" fill="#e0600a"/>
+  <rect width="512" height="512" rx="112" fill="#e6e8eb"/>
+  <rect x="96" y="96" width="320" height="320" rx="40" fill="#ffffff" stroke="#9aa1ab" stroke-width="13"/>
+  <path d="M136 96H376A40 40 0 0 1 416 136V166H96V136A40 40 0 0 1 136 96Z" fill="#6b717b"/>
+  <g fill="#c9cdd3">
+    <rect x="128" y="198" width="64" height="51" rx="13"/><rect x="224" y="198" width="64" height="51" rx="13"/><rect x="320" y="198" width="64" height="51" rx="13"/>
+    <rect x="128" y="275" width="64" height="51" rx="13"/><rect x="320" y="275" width="64" height="51" rx="13"/>
+    <rect x="128" y="352" width="64" height="38" rx="13"/><rect x="224" y="352" width="64" height="38" rx="13"/><rect x="320" y="352" width="64" height="38" rx="13"/>
   </g>
+  <rect x="224" y="275" width="64" height="51" rx="13" fill="#ff7a1a"/>
 </svg>

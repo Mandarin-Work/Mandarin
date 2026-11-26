@@ -61,7 +61,7 @@ export function renderCreds() {
     return h('button', { class: `item clickable cred ${st.state}`, onClick: () => credSheet(c) }, h('div', { class: 'grow' }, h('div', { class: 'name' }, c.name), h('div', { class: 'meta' }, [K.KIND_LABEL[c.kind] !== c.name ? K.KIND_LABEL[c.kind] : '', c.number, c.provider].filter(Boolean).join(' · '))), h('span', { class: `chip ${st.state === 'expired' ? 'late' : st.state === 'soon' ? 'warnc' : ''}` }, word)); });
   const missing = ['scfhs', 'bls', 'acls'].filter(k => !list.some(c => c.kind === k));
   const credCard = h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Licences and certificates'), h('button', { class: 'btn sm primary', onClick: () => credSheet() }, '＋ Add')),
-    list.length ? h('div', { class: 'list' }, credRows) : h('div', { class: 'small muted' }, 'Your SCFHS licence, BLS and ACLS, with their expiry dates. Mandarin warns 60 days ahead on Today (and in Citrus, if you use it).'),
+    list.length ? h('div', { class: 'list' }, credRows) : h('div', { class: 'small muted' }, 'Your SCFHS licence, BLS and ACLS, with their expiry dates. Opus warns 60 days ahead on Today (and in Citrus, if you use it).'),
     missing.length ? h('div', { class: 'chips', style: { marginTop: '8px' } }, missing.map(k => h('button', { class: 'chip', onClick: () => credSheet({ kind: k }) }, `＋ ${K.KIND_LABEL[k]}`))) : null);
   const cmeCard = h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'CME hours'), h('button', { class: 'btn sm primary', onClick: () => cmeSheet() }, '＋ Log')),
     h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', { class: 'big-n' }, String(cme.last12)), h('span', { class: 'small muted' }, ` of ${cme.target} h in the last 12 months · ${cme.thisYear} h in ${now.getFullYear()}`)), h('button', { class: 'btn sm ghost', 'aria-label': 'CME target', onClick: targetSheet }, '⚙')),
@@ -92,7 +92,7 @@ function cmeSheet(x = {}) {
 }
 function targetSheet() {
   const s = S(), i = h('input', { type: 'number', min: 1, max: 500, value: K.cmeTarget(s), inputmode: 'numeric' }), err = errBox();
-  const box = ctx.sheet([h('h2', {}, 'CME target'), h('div', { class: 'small muted' }, 'Hours you aim for in any 12 months. Check your own classification’s requirement with SCFHS; Mandarin does not assume one.'), field('Hours per 12 months', i, err),
+  const box = ctx.sheet([h('h2', {}, 'CME target'), h('div', { class: 'small muted' }, 'Hours you aim for in any 12 months. Check your own classification’s requirement with SCFHS; Opus does not assume one.'), field('Hours per 12 months', i, err),
     h('button', { class: 'btn primary', onClick: () => { const n = Math.round(+i.value); if (!(n >= 1 && n <= 500)) { err.textContent = 'Between 1 and 500'; return; } ctx.update(x => ({ ...x, settings: { ...x.settings, career: { ...(x.settings?.career || {}), cmeTarget: n } } })); box.close(); toast(`Target ${n} h`, 'ok'); } }, 'Save')]);
 }
 

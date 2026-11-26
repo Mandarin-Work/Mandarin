@@ -1,4 +1,6 @@
-# Mandarin — notes for Claude
+# Opus (formerly Mandarin) — notes for Claude
+
+- Renamed Opus on 26/11/2026: only the visible name changed. Storage keys (mandarin.*), the Drive tag `mandarin`, status app id `mandarin`, the repo and the URL stay, so nothing moves and every link keeps working.
 
 - Owner's app: Scheduler & Work, split from Citrus Maxima (Amaerys/citrus-maxima) on 16/11/2026. Plain English in the UI, dates dd/mm/yyyy, metric.
 - One data owner per kind: rotas, corrections, nurse postings, shift log, career → Mandarin. Contact cards → Clementine (read-only copy in `directory.js`). Goals and planning → Citrus. Never write into another app's Drive folder.

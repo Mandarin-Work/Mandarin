@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Mandarin",
-  "short_name": "Mandarin",
+  "name": "Opus",
+  "short_name": "Opus",
   "description": "Your rotas, team and nurses, leave and labour-law check, after-shift log and career. The work app of the citrus family.",
   "start_url": "./index.html",
   "scope": "./",
@@ -17,8 +17,8 @@
     "productivity",
     "medical"
   ],
-  "background_color": "#12141f",
-  "theme_color": "#12141f",
+  "background_color": "#e9ebee",
+  "theme_color": "#e9ebee",
   "shortcuts": [
     {
       "name": "Today",

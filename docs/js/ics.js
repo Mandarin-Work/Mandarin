@@ -14,7 +14,7 @@ const ymd = (d) => `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}`;
 
 /** Shifts from `from` for `days` days. alarmMin > 0 adds a reminder before each. */
 export function shiftsIcs(s, from, days = 62, { alarmMin = 0, withTeam = true } = {}) {
-  const now = new Date(), lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mandarin//Shifts//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Mandarin shifts'];
+  const now = new Date(), lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Opus//Shifts//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Opus shifts'];
   let n = 0;
   for (let i = 0; i < days; i++) {
     const d = addDays(from, i), md = myDay(s, d), t = md.today, uid = `UID:mandarin-${keyOf(d)}@mandarin-work.github.io`, mine = md.info.mine;

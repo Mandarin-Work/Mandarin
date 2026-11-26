@@ -1,4 +1,4 @@
-// Proposals other apps send Mandarin (pure). The Claude inbox (My Apps/hub/claude/status.json, HUB.md contract v2) can propose
+// Proposals other apps send Opus (pure). The Claude inbox (My Apps/hub/claude/status.json, HUB.md contract v2) can propose
 // work items: a nurse posting list, a swap, or a note about a nurse ("she can lead"). Nothing is applied without a tap;
 // what you decided is remembered in state.inboxLog['app:id'] so the same proposal is never offered twice.
 import { normalizeStatus, refOf } from './inbound.js';
@@ -9,7 +9,7 @@ import { interpretCode } from './rota-parser.js';
 import { keyOf, fromKey } from './util.js';
 
 export const TYPES = new Set(['posting', 'swap', 'nurse']);
-/** Proposals for Mandarin from the given statuses ({app: status json}) that you have not decided on and are not stale. */
+/** Proposals for Opus from the given statuses ({app: status json}) that you have not decided on and are not stale. */
 export function pending(s, statuses, now = new Date()) {
   const today = keyOf(now), out = [];
   for (const [name, raw] of Object.entries(statuses || {})) {
