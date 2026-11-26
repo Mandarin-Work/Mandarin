@@ -42,6 +42,7 @@ function defaults() {
     creds: {},                // id -> licence / certificate {kind, name, number, issued, expires, provider}
     cme: {},                  // id -> CME activity {date, title, hours, cat, provider}
     cv: {},                   // {name, email, phone, summary, education[], skills, languages, at}  the CV builder's own lines
+    reviews: {},              // week start -> a weekly Claude review (claudeloop.js parseReview) + {at, seen}
     inboxLog: {},             // 'app:id' -> {status: accepted|dismissed, at, type}   proposals (postings, swaps, nurse notes) you decided on
     deleted: {},              // tombstones 'swap:<date>' | 'rota:<id>' | 'job:<id>' … -> time, so deletions survive merges
     stamps: {},               // edit times of values that have no `at` of their own: 'me', 'rule:<k>', 'set:<k>'
@@ -57,7 +58,7 @@ function defaults() {
 // so a collection added here is cleaned on load and merged record by record.
 export const RECORD_MAPS = {
   swaps: 'swap', posts: 'post', rotaChanges: 'rchg', shiftLog: 'slog', favs: 'fav', jobs: 'job', offers: 'offer',
-  payslips: 'pay', creds: 'cred', cme: 'cme', inboxLog: 'inbox',
+  payslips: 'pay', creds: 'cred', cme: 'cme', inboxLog: 'inbox', reviews: 'crev',
 };
 // Fields the views use without checking (`.toLowerCase()`, `.filter()`): repaired to the right type rather than dropping the record.
 const FIELDS = {

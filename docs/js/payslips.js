@@ -66,3 +66,34 @@ export function slipSummary(s, now = new Date()) {
   const avg = list.length ? Math.round(list.reduce((t, x) => t + x.net, 0) / list.length) : 0;
   return { list, avg, missing: missing.slice(0, 6) };
 }
+
+// ───────── reading a payslip PDF on the device (Calamansi 1.2.0 / Autolime pdftext.js): only the numbers the app keeps
+const PAT = {
+  basic: /\b(basic( salary| pay)?)\b|الراتب الأساسي|الأساسي/i,
+  housing: /\bhousing\b|بدل السكن|السكن/i,
+  transport: /\btransport(ation)?\b|بدل النقل|المواصلات|النقل/i,
+  overtime: /\bover ?time\b|\bo\.?t\.?\b|العمل الإضافي|إضافي/i,
+  deductions: /\btotal deductions?\b|\bdeductions?\b|إجمالي الاستقطاعات|الاستقطاعات|الخصومات/i,
+  net: /\bnet( pay| salary| amount)?\b|صافي/i,
+  gross: /\bgross\b|\btotal (earnings|allowances|pay)\b|إجمالي الراتب|إجمالي المستحقات/i,
+};
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const amountsIn = (line) => [...westernDigits(line).matchAll(/(?<![\d.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?![\d])/g)].map(m => +(m[1].replace(/,/g, '') + (m[2] ? '.' + m[2] : ''))).filter(n => n >= 1 && n < 1e7);
+/** Text of a payslip → { month?, basic?, housing?, transport?, other?, overtime?, deductions?, net?, found: [fields] }. The last
+ *  amount on a matching line is taken (the column of this month); a line naming two things is skipped rather than guessed. */
+export function parsePayslip(text) {
+  const out = { found: [] }, lines = String(text || '').split(/\n+/).map(l => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const hits = Object.entries(PAT).filter(([, re]) => re.test(line)).map(([k]) => k);
+    const k = hits.length === 1 ? hits[0] : hits.includes('net') && hits.length === 2 && hits.includes('deductions') ? null : hits.find(x => x === 'gross' || x === 'net') || null;
+    if (!k || out[k] != null) continue;
+    const nums = amountsIn(line); if (!nums.length) continue;
+    out[k] = nums[nums.length - 1]; out.found.push(k);
+  }
+  if (out.gross != null) { const known = ['basic', 'housing', 'transport', 'overtime'].reduce((n, f) => n + (out[f] || 0), 0); const o = Math.round((out.gross - known) * 100) / 100; if (o > 0 && known > 0) { out.other = o; out.found.push('other'); } }
+  delete out.gross; out.found = out.found.filter(k => k !== 'gross');
+  const t = westernDigits(text).toLowerCase();
+  const m1 = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-/,]+(20\d\d)\b/.exec(t), m2 = /\b(0?[1-9]|1[0-2])[/\-.](20\d\d)\b/.exec(t);
+  if (m1) out.month = `${m1[2]}-${String(MONTHS.indexOf(m1[1]) + 1).padStart(2, '0')}`; else if (m2) out.month = `${m2[2]}-${String(+m2[1]).padStart(2, '0')}`;
+  return out;
+}

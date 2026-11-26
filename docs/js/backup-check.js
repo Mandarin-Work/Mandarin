@@ -3,7 +3,7 @@
 // The rules mirror store.js load() and go one level deeper, so whatever survives here also survives a reload.
 
 // collections that are maps id → record
-const MAPS = ['rotas', 'swaps', 'posts', 'rotaChanges', 'shiftLog', 'favs', 'jobs', 'offers', 'payslips', 'creds', 'cme', 'inboxLog', 'deleted', 'stamps'];
+const MAPS = ['rotas', 'swaps', 'posts', 'rotaChanges', 'shiftLog', 'favs', 'jobs', 'offers', 'payslips', 'creds', 'cme', 'inboxLog', 'reviews', 'deleted', 'stamps'];
 // maps whose values are not one record per key (notes: dateKey → text, deleted: key → time, mediaMeta: a settings object)
 const OWN = new Set([...MAPS, 'app', 'version', 'updatedAt', 'me', 'rules', 'settings', 'cv', 'migrated', 'outbox', 'google']);
 const SCALAR_MAPS = new Set(['deleted', 'stamps']);

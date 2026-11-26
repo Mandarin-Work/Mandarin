@@ -35,6 +35,14 @@ export function dayOut(s, date) {
 export function buildShifts(s, now = new Date()) {
   const from = addDays(startOfDay(now), -7), days = [];
   for (let i = 0; i < 50; i++) { const d = dayOut(s, addDays(from, i)); if (d) days.push(d); }
+  // the kind of each day, worked out once here so every app agrees (Calamansi, Bergamot and Zest each derived it themselves):
+  // day · evening · first-night · night · postnight · leave · off · unknown (names as Calamansi's day.js dayKind)
+  const byKey = Object.fromEntries(days.map(d => [d.date, d])), isN = (d) => d?.kind === 'work' && !!d.overnight;
+  for (const d of days) {
+    const prev = byKey[keyOf(addDays(new Date(`${d.date}T12:00:00`), -1))];
+    d.dayKind = d.kind === 'work' ? (isN(d) ? (isN(prev) ? 'night' : 'first-night') : (d.start && d.start >= '12:00' ? 'evening' : 'day'))
+      : isN(prev) ? 'postnight' : d.kind === 'leave' ? 'leave' : d.kind === 'unknown' ? 'unknown' : 'off';
+  }
   const roster = {}, first = keyOf(from), last = keyOf(addDays(from, 49));
   for (const r of Object.values(s.rotas || {})) {
     for (const p of r.people || []) {

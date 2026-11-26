@@ -589,7 +589,7 @@ export async function loadRemoteState(root, { all = false } = {}) {
   });
   saveSeen();
   const allRead = Object.keys(by).every(n => n === 'state.json' ? !!core : n in parts);
-  return { ...join(core, parts), _partial: !allRead, _salvaged: salvaged, _layout: core?.layout || 1 };
+  return { ...join(core, parts), _partial: !allRead, _salvaged: salvaged, _layout: core?.layout || 1, _parts: Object.keys(parts).length };
 }
 /** Has another device written any of our files since we last read them? (one listing) → names that moved */
 export async function remoteMoved(root) {
@@ -700,4 +700,26 @@ export async function repairDrive(report) {
   }
   ids = {}; persistIds(); verified.clear();   // folder ids may have changed
   return { moved, trashed };
+}
+
+// ════════════════════════════════════════ the weekly Claude loop (claude/claude-loop.md): files in <Opus folder>/claude/
+const READ_REVIEWS = 'mandarin.loop.read';   // review file ids already read on this device
+const claudeDir = async (root, create = true) => { const me = await meDir(root); return me ? subFolder(me, 'claude', create) : null; };
+/** Write this week's packet in place (skipped when its content didn't change). */
+export async function writePacket(root, packet) {
+  const dir = await claudeDir(root);
+  return putJson(dir, `${packet.app}-packet-${packet.week.start}.json`, packet, { omit: ['generatedAt'], healTwins: true });
+}
+/** Reviews not read yet on this device → [{ name, data }] (a file that isn't JSON is counted and skipped). */
+export async function readReviews(root, app) {
+  const dir = await claudeDir(root, false); if (!dir) return [];
+  let done = []; try { done = JSON.parse(localStorage.getItem(READ_REVIEWS) || '[]'); } catch {}
+  const files = (await list(dir, { all: true })).filter(f => f.name.startsWith(`${app}-review-`) && f.name.endsWith('.json') && !done.includes(`${f.id}:${f.modifiedTime}`));
+  const out = [];
+  for (const f of files.slice(0, 12)) {
+    try { const data = await readJsonFile(f); if (data) out.push({ name: f.name, data }); else stats.healed++; } catch (e) { if (!e.network) stats.healed++; else continue; }
+    done.push(`${f.id}:${f.modifiedTime}`);
+  }
+  try { localStorage.setItem(READ_REVIEWS, JSON.stringify(done.slice(-200))); } catch {}
+  return out;
 }

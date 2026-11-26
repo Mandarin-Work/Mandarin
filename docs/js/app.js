@@ -31,13 +31,14 @@ import * as SW from './swaplog.js';
 import * as MOOD from './moods.js';
 import * as CLOUD from './cloudparts.js';
 import * as CRED from './creds.js';
+import * as LOOP from './claudeloop.js';
 import * as MV from './month-ui.js';
 import * as TV from './team-ui.js';
 import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://amaerys.github.io/citrus-maxima/';
@@ -87,6 +88,8 @@ function renderUpdate() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(t); root.classList.add('idle'); } else wake(); });
   wake();
 })();
+addEventListener('error', (e) => LOOP.logError(e.error || e.message, `${(e.filename || '').split('/').pop()}:${e.lineno || ''}`, VERSION));
+addEventListener('unhandledrejection', (e) => LOOP.logError(e.reason, 'promise', VERSION));
 async function boot() {
   await store.init().catch(e => console.warn('device store', e));   // IndexedDB's copy (two slots, other tabs) before the first screen
   G.loadSeen(Object.keys(S().rotas || {}).length > 0 && !store.needsMerge());
@@ -116,7 +119,7 @@ async function boot() {
   window.addEventListener('online', () => { rt.online = true; renderSync(); flushOutbox().then(render).catch(() => {}); });
   window.addEventListener('offline', () => { rt.online = false; renderSync(); });
   const sub = { S, update: (fn) => store.update(fn), sheet, render: () => render(), go: (v, sub2) => go(v, sub2), openDay: (d) => daySheet(d), personSheet };
-  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); DU.initDaily(sub); MV.initMonth({ ...sub, swapSheet, swapHelper }); TV.initTeam({ ...sub, personKeyOf, importButton });
+  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); DU.initDaily(sub); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard }); TV.initTeam({ ...sub, personKeyOf, importButton });
   PU.initPeople({ ...sub, apps: () => ({}), personKeyOf, shiftChip, importButton, inbox: () => inboxItems(), acceptInbox, dismissInbox: (p) => store.update(s => IN.dismiss(s, p.ref)), cardUrl: () => DIR.source() === 'clementine' ? CLEMENTINE_URL : `${CITRUS_URL}#social` });
   store.subscribe(() => { render(); publishSoon(); });
   store.onRemoteSync(scheduleRemoteSave);
@@ -157,7 +160,39 @@ async function boot() {
 // Arriving from another app or a link: ?from=citrus shows "← Citrus"; ?do=<action> (or #view) jumps straight there;
 // ?title&text&url from the phone's Share menu; shared .xlsx files arrive through the service worker (share_target, POST).
 const DO = { today: ['today'], calendar: ['calendar'], nurses: ['nurses'], team: ['team'], month: ['month'], career: ['career'], log: ['today', 'log'], leave: ['month', 'leave'], pay: ['career', 'pay'], licences: ['career', 'creds'] };
+// ── setup link (Calamansi 1.2.0): …/Mandarin/#setup=<base64url JSON> opens a proposal; nothing is saved until it is tapped, and
+// the fragment is wiped from the address (it never reaches a server). Used to start a colleague with their row and look.
+const b64u = { enc: (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: (t) => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/'))))) };
+export function setupLink(cfg) { return `${HUB.SITE_URL}#setup=${b64u.enc(cfg)}`; }
+function takeSetup() {
+  const m = /[#&]setup=([\w-]+)/.exec(location.hash || ''); if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search + '#today');
+  let c; try { c = b64u.dec(m[1]); } catch { return toast('That setup link is damaged. Ask for a new one.', 'err'); }
+  if (!c || typeof c !== 'object') return;
+  const me = c.me && typeof c.me === 'object' && String(c.me.name || '').trim() ? { name: String(c.me.name).slice(0, 80), id: String(c.me.id || '').slice(0, 20) } : null;
+  const preset = CZ.PRESETS[c.preset] ? c.preset : null, ui = ['paper', 'clean', 'arcade'].includes(c.ui) ? c.ui : null;
+  const lines = [me ? `You: ${me.name}${me.id ? ` (ID ${me.id})` : ''}` : null, preset ? `Tools: ${CZ.PRESETS[preset].label}` : null, ui ? `Look: ${{ paper: 'Silver', clean: 'Clean', arcade: 'Arcade' }[ui]}` : null].filter(Boolean);
+  if (!lines.length) return;
+  const { close } = sheet([h('h2', {}, 'Set up Opus for you'), h('p', { class: 'small muted' }, 'Someone sent you a setup link. Nothing is saved until you tap Use this.'),
+    h('ul', { class: 'small' }, lines.map(l => h('li', {}, l))),
+    h('div', { class: 'row', style: { gap: '8px', marginTop: '12px' } },
+      h('button', { class: 'btn primary grow', onClick: () => { if (preset) store.update(x => CZ.applyPreset(x, preset)); if (me) store.update(x => ({ ...x, me })); if (ui) setUi({ ui }); close(); render(); toast('All set. Now import your rota file.', 'ok'); } }, 'Use this'),
+      h('button', { class: 'btn grow', onClick: () => close() }, 'Not now'))]);
+}
+/** Settings: make a setup link for a colleague from the rota (their row, Simple tools, the Silver look). */
+function setupLinkSheet() {
+  const people = mePeople(); let q = '';
+  const list = h('div', { class: 'list setup-pick' });
+  const draw = () => { list.replaceChildren(...people.filter(p => !q || p.name.toLowerCase().includes(q)).slice(0, 60).map(p => h('button', { class: 'item', onClick: async () => {
+    const link = setupLink({ me: { name: p.name, id: p.id || '' }, preset: 'simple', ui: 'paper' });
+    try { await navigator.clipboard.writeText(link); toast(`Link for ${firstName(p.name)} copied: send it to them`, 'ok'); } catch { prompt('Copy this link', link); }
+  } }, h('div', { class: 'grow' }, h('div', { class: 'name' }, p.name), h('div', { class: 'tiny dim' }, p.id ? `ID ${p.id}` : '')), h('span', { class: 'tiny' }, 'Copy link')))); };
+  sheet([h('h2', {}, 'Setup link for a colleague'), h('p', { class: 'small muted' }, 'Pick their row. The link opens Opus with their row chosen, Simple tools and the Silver look. It holds only their name and ID, nothing of yours.'),
+    h('input', { type: 'search', placeholder: 'Search the rota', onInput: (e) => { q = e.target.value.trim().toLowerCase(); draw(); } }), list]);
+  draw();
+}
 function handleIncoming() {
+  try { takeSetup(); } catch (e) { console.warn('setup link', e); }
   try {
     const q = new URLSearchParams(location.search);
     const from = String(q.get('from') || '').toLowerCase(), action = String(q.get('do') || '').toLowerCase();
@@ -311,14 +346,15 @@ async function pullState(fromConflict = false) {
   if (!got) { store.merged(); scheduleRemoteSave(); return false; }
   if (got._unchanged && !fromConflict && !store.needsMerge()) return false;
   if (got._unchanged) { store.merged(); return false; }
-  const { _partial: partial, _salvaged: salvaged, _layout: layout, ...remote } = got;
+  const { _partial: partial, _salvaged: salvaged, _layout: layout, _parts: partsRead = 0, ...remote } = got;
   if (!remote.rotas || typeof remote.rotas !== 'object') throw new Error('state.json on Drive is unreadable — kept your copy (backups are in your Opus folder › backups)');
   if (layout < 2) scheduleRemoteSave();   // a Drive copy from before the split: the next save writes core + parts
   // same content, or the same edit time (this copy already holds that save; device-only tweaks don't bump the time,
   // and two devices must never bounce those back and forth)
   // (after a conflict the merge always runs: someone else's save is known to be missing here)
   const force = fromConflict || store.needsMerge(); store.merged();
-  if ((!force && (remote.updatedAt || 0) === (S().updatedAt || 0)) || comparable(remote) === comparable(S())) return false;
+  // the edit-time shortcut only holds for the core: a part another device changed never bumps state.json's updatedAt
+  if ((!force && !partsRead && (remote.updatedAt || 0) === (S().updatedAt || 0)) || comparable(remote) === comparable(S())) return false;
   let merged = mergeStates(S(), remote);
   // mass-delete stop (cloud model): a pull that would remove 25 or more records and a fifth of them at once asks first
   const had = CLOUD.recordCount(S()), lost = had - CLOUD.recordCount(merged);
@@ -417,6 +453,7 @@ async function refreshAll(manual, { full = false } = {}) {
     // 5. a daily snapshot of your state on Drive (14 kept) — the undo for a bad merge or a wrong tap; then tell the other apps
     if (!problems.length) G.backupDaily(root, stripForRemote(S()), keyOf(new Date())).catch(e => console.warn('backup', e.message));
     await step('publish', publish);
+    if (!problems.length) await step('claude loop', claudeLoop);
     store.update(s => ({ ...s, google: { ...s.google, lastSync: Date.now() } }), { remote: false, silent: true });
     rt.lastProblems = problems; rt.lastSyncMs = Math.round(performance.now() - t0);
     if (manual) toast(problems.length ? 'Synced with issues — see Settings › Diagnostics' : 'Synced', problems.length ? 'err' : 'ok');
@@ -928,6 +965,46 @@ function needsYou(now) {
   items.sort((a, b) => b.rank - a.rank);
   const top = items.slice(0, 3);
   return h('div', { class: 'card needs-you' }, h('div', { class: 'row' }, h('div', { class: 'title' }, 'Needs you'), items.length > 3 ? h('span', { class: 'tiny dim' }, `${items.length - 3} more below`) : null), top.map(x => x.el));
+}
+// ── the weekly Claude loop: packet out (at most every 10 min, last week's once more with final: true), reviews in (every 30 min)
+async function claudeLoop() {
+  const s = S(); if (s.settings.loopOff || !s.me) return;
+  const root = s.settings.driveFolder, now = new Date(), wk = LOOP.weekOf(now), lr = latestReview();
+  const last = lr ? { week: lr.week.start, answers: (lr.answers || []).map(a => ({ q: a.q, status: s.reviews?.[lr.week.start]?.seen ? 'seen' : 'open' })) } : null;
+  if (Date.now() - (rt.packetAt || 0) > 10 * 60000) {
+    const lastWeek = LOOP.weekOf(addDays(now, -7)).start;
+    if (s.settings.loopFinal !== lastWeek) { await G.writePacket(root, LOOP.buildPacket(s, now, { version: VERSION, final: true, lastReview: last })); store.update(x => ({ ...x, settings: { ...x.settings, loopFinal: lastWeek } }), { remote: false, silent: true }); }
+    await G.writePacket(root, LOOP.buildPacket(s, now, { version: VERSION, note: s.settings.loopNote?.[wk.start] || '', lastReview: last }));
+    rt.packetAt = Date.now();
+  }
+  if (Date.now() - (rt.reviewsAt || 0) > 30 * 60000) {
+    rt.reviewsAt = Date.now();
+    const got = await G.readReviews(root, LOOP.APP);
+    const clean = got.map(f => ({ name: f.name, r: LOOP.parseReview(f.data) })).filter(x => x.r);
+    if (clean.length) store.update(x => { const m = { ...(x.reviews || {}) }; for (const { name, r } of clean.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) { const k = r.week.start; m[k] = { ...r, file: name, seen: false, at: Date.now() }; } return { ...x, reviews: m }; });
+  }
+}
+function latestReview() { const l = Object.values(S().reviews || {}).filter(r => r && r.week).sort((a, b) => b.week.start.localeCompare(a.week.start)); return l[0] || null; }
+/** Month › the weekly review from Claude: short version on top, the full report folded underneath. */
+function reviewCard() {
+  const s = S(), r = latestReview(), wk = LOOP.weekOf(new Date());
+  const note = h('textarea', { rows: 2, maxlength: 500, placeholder: 'A question for this week’s review (optional)', value: s.settings.loopNote?.[wk.start] || '' });
+  const saveNote = () => { const v = note.value.trim(); store.update(x => ({ ...x, settings: { ...x.settings, loopNote: { [wk.start]: v } } })); rt.packetAt = 0; toast('Saved: it goes in this week’s packet', 'ok'); };
+  const off = !!s.settings.loopOff;
+  const head = h('div', { class: 'row' }, h('div', { class: 'title' }, 'Weekly review'), r?.score ? h('span', { class: 'chip rv-score' }, `${r.score.value}/100`) : null);
+  if (off) return h('div', { class: 'card review-card' }, head, h('div', { class: 'small muted' }, 'Off. Opus is not sending Claude a weekly summary.'), h('button', { class: 'btn sm', onClick: () => store.update(x => ({ ...x, settings: { ...x.settings, loopOff: false } })) }, 'Turn on'));
+  const body = r ? [
+    h('div', { class: 'rv-week tiny dim' }, `Week ${fmtDate(fromKey(r.week.start))}${r.week.end ? ` – ${fmtDate(fromKey(r.week.end))}` : ''}`),
+    r.headline ? h('p', { class: 'rv-head' }, r.headline) : null, r.score?.why ? h('div', { class: 'tiny dim' }, r.score.why) : null,
+    ...r.sections.map(sec => h('div', { class: 'rv-sec' }, h('b', {}, sec.title), h('ul', {}, sec.lines.map(l => h('li', {}, l))))),
+    r.focus.length ? h('div', { class: 'rv-sec rv-focus' }, h('b', {}, 'For next week'), h('ol', {}, r.focus.map(l => h('li', {}, l)))) : null,
+    r.answers.length ? h('div', { class: 'rv-sec' }, h('b', {}, 'Your questions'), h('ul', {}, r.answers.map(a => h('li', {}, a.text)))) : null,
+    r.needsYou.length ? h('div', { class: 'rv-sec rv-needs' }, h('b', {}, 'Needs you'), h('ul', {}, r.needsYou.map(l => h('li', {}, l)))) : null,
+    r.full.length || r.followUps.length ? h('details', { class: 'rv-full' }, h('summary', {}, 'Full report'), ...r.followUps.map(f => h('div', { class: 'small' }, `${f.status ? `[${f.status.replace(/-/g, ' ')}] ` : ''}${f.text}`)), ...r.full.map(sec => h('div', { class: 'rv-sec' }, h('b', {}, sec.title), h('ul', {}, sec.lines.map(l => h('li', {}, l)))))) : null,
+  ] : [h('div', { class: 'small muted' }, 'Every Friday Claude reads a summary of your week (shifts, hours, how they felt; never your notes or pay) and writes a short review here.')];
+  if (r && !s.reviews?.[r.week.start]?.seen) queueMicrotask(() => store.update(x => ({ ...x, reviews: { ...x.reviews, [r.week.start]: { ...x.reviews[r.week.start], seen: true, at: Date.now() } } }), { silent: true }));
+  return h('div', { class: 'card review-card' }, head, ...body,
+    h('div', { class: 'rv-note' }, note, h('div', { class: 'row', style: { gap: '6px', marginTop: '6px' } }, h('button', { class: 'btn sm', onClick: saveNote }, 'Save question'), h('button', { class: 'btn sm ghost', onClick: async () => { rt.packetAt = 0; rt.reviewsAt = 0; try { await claudeLoop(); toast('Sent this week’s summary to your Drive', 'ok'); render(); } catch (e) { toast(e.message, 'err'); } } }, 'Send now'), h('button', { class: 'btn sm ghost', onClick: () => store.update(x => ({ ...x, settings: { ...x.settings, loopOff: true } })) }, 'Turn off'))));
 }
 /** Tools: three presets decide which tabs and Today cards are on. Simple for someone who only needs shifts; Everything for the owner. */
 function toolsCard() {
@@ -1806,6 +1883,7 @@ function renderMore() {
   const s = S();
   // the look of the app comes first: it is what people open Settings for most
   const out = [h('h1', {}, 'Settings'), h('div', { class: 'card' }, uiPicker()), toolsCard(), customiseCard()];
+  if (Object.keys(S().rotas || {}).length) out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Share Opus with a colleague'), h('div', { class: 'tiny dim' }, 'A link that starts Opus on their phone with their own row. Their data stays on their phone and their own Google Drive.'), h('div', { style: { marginTop: '8px' } }, h('button', { class: 'btn', onClick: setupLinkSheet }, 'Make a setup link'))));
   const signed = G.isSignedIn();
   const cid = h('input', { type: 'text', value: s.settings.clientId, placeholder: '1234567890-xxxx.apps.googleusercontent.com', spellcheck: false, 'aria-label': 'OAuth client ID' });
   out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Google'),

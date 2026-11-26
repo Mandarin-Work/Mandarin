@@ -112,8 +112,10 @@ console.log('a Drive copy from before the split (one big state.json)');
 console.log('an edit, then the app is closed before it reaches Drive');
 await A.p.evaluate(() => localStorage.setItem('mandarin.dirty', '1'));
 const flag = await A.p.evaluate(() => { localStorage.setItem('mandarin.dirty', '1'); return localStorage.getItem('mandarin.dirty'); });
+g.faults.offline = true;   // the next start must not get to save before we look
 await A.p.reload(); await A.p.waitForSelector('.view.active');
 check(flag === '1' && await A.p.evaluate(() => window.__mandarin.rt.saveDirty), 'the next start knows a change is still waiting');
+g.faults.offline = false;
 
 console.log('a save cut off on the device');
 await A.p.evaluate(() => localStorage.setItem('mandarin.state.v1', '{"app":"mandarin","rotas":{"gp-2026-'));

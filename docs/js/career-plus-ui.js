@@ -39,10 +39,20 @@ function slipSheet(month = '') {
   const cur = month ? (s.payslips?.[def] || {}) : {}, job = P.jobForMonth(s, def) || currentJob(s);
   const v = { ...(job && !cur.at ? { basic: job.basic, housing: job.housing, transport: job.transport, other: job.other } : {}), ...cur }, errs = {};
   const mon = h('input', { type: 'month', value: def, max: `${now.getFullYear() + 1}-12` });
-  const inp = (k) => { errs[k] = errBox(); return field(P.LABELS[k], h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: v[k] ?? '', placeholder: '0', onInput: (e) => { v[k] = e.target.value; } }), errs[k]); };
+  const inp = (k) => { errs[k] = errBox(); return field(P.LABELS[k], h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-f': k, value: v[k] ?? '', placeholder: '0', onInput: (e) => { v[k] = e.target.value; } }), errs[k]); };
   errs.month = errBox();
   const paid = h('input', { type: 'date', value: cur.paidOn || '', onInput: (e) => { v.paidOn = e.target.value; } }), note = h('input', { value: cur.note || '', maxlength: 200, placeholder: 'Optional', onInput: (e) => { v.note = e.target.value; } });
   const box = ctx.sheet([h('h2', {}, month ? `Payslip · ${ymLabel(month)}` : 'Add a payslip'), h('div', { class: 'small muted' }, 'Stays in your own Drive; never sent to the hub.'),
+    h('div', { class: 'row', style: { gap: '8px', margin: '6px 0' } }, h('label', { class: 'btn sm' }, '📄 Read from a PDF', h('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true, onChange: async (e) => {
+      const f = e.target.files?.[0]; if (!f) return;
+      try {
+        const { pdfText } = await import('./pdftext.js'); const r = P.parsePayslip(await pdfText(f, { maxPages: 3 }));
+        if (!r.found.length) return toast('No amounts found in that PDF. Type them in instead.', 'err');
+        for (const k of r.found) { v[k] = r[k]; const el = box.box.querySelector(`[data-f="${k}"]`); if (el) el.value = r[k]; }
+        if (r.month && !month) mon.value = r.month;
+        toast(`Filled ${r.found.length} field${r.found.length > 1 ? 's' : ''} from the PDF. Check them before saving.`, 'ok');
+      } catch (err) { console.warn(err); toast('That PDF could not be read on this device.', 'err'); }
+    } })), h('span', { class: 'tiny dim' }, 'Read on this phone; the file is not uploaded or kept.')),
     field('Month', mon, errs.month), h('div', { class: 'grid2' }, ...['basic', 'housing', 'transport', 'other', 'overtime', 'deductions'].map(inp)), inp('net'),
     h('div', { class: 'grid2' }, field('Paid on', paid), field('Note', note)),
     h('div', { class: 'row wrap sh-foot' }, h('button', { class: 'btn primary grow', onClick: () => {
