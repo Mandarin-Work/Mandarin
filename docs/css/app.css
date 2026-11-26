@@ -1571,3 +1571,31 @@ nav.tabs button.active::after { content: ""; position: absolute; bottom: 3px; le
 @media (prefers-reduced-motion: reduce) { .topbar:has(.sync.busy) .brand .mark.grid .g-today { animation: none; } }
 :root:not([data-ui="paper"]) .mark.grid .g-frame { fill: #2a2d33; stroke: #8a919c; } :root:not([data-ui="paper"]) .mark.grid .g-cells rect { fill: #5b616b; }
 @media (min-width: 900px) { nav.tabs::before { background-image: url("../icons/icon.svg"); border-radius: 6px; } }
+/* the peel, refitted (signature 25/11/2026): a symmetrical rind strip drawn to the title's own width, silver-grey at the tips and
+   orange at the heart for Opus, with a pale pith line; it scales with the type */
+.view > h1:not(.sr-only) { display: inline-block; position: relative; padding-bottom: clamp(10px, .32em, 15px); margin-bottom: 6px; }
+.view > h1:not(.sr-only)::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: clamp(8px, .26em, 13px); pointer-events: none;
+  background: no-repeat center / 100% 100% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%239aa1ab'/%3E%3Cstop offset='.5' stop-color='%23ff7a1a'/%3E%3Cstop offset='1' stop-color='%239aa1ab'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M1 2.5 C 50 10, 150 10, 199 2.5 C 152 15.5, 48 15.5, 1 2.5 Z' fill='url(%23g)'/%3E%3Cpath d='M24 7.2 C 70 11.4, 130 11.4, 176 7.2' fill='none' stroke='%23fff1e4' stroke-width='1.2' stroke-linecap='round' opacity='.85' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 1px 1px rgba(90, 60, 30, .14));
+}
+/* idle power budget (Mephisto 13.10.0): after 20 s without a touch, or in a hidden tab, everything that moves stands still */
+html.idle *, html.idle *::before, html.idle *::after { animation-play-state: paused !important; }
+/* calm Today: rings and "Needs you" */
+.rings-card { padding: 12px 14px; }
+.rings { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.ring { text-align: center; min-width: 0; }
+.rg-wrap { position: relative; width: 56px; height: 56px; margin: 0 auto 4px; }
+.rg-wrap b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; font-weight: 800; }
+.ring-svg { width: 56px; height: 56px; display: block; }
+.ring-svg .rg-track { fill: none; stroke: var(--line); stroke-width: 6; }
+.ring-svg .rg-fill { fill: none; stroke: var(--orange); stroke-width: 6; stroke-linecap: round; transition: stroke-dasharray .6s; }
+.ring-svg .rg-fill.over { stroke: var(--red); } .ring-svg .rg-fill.night { stroke: var(--night); } .ring-svg .rg-fill.mood { stroke: var(--green); }
+.rg-l { font-size: 12px; font-weight: 700; } .rg-s { font-size: 11px; color: var(--dim); line-height: 1.3; }
+.needs-you .ny-row { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.needs-you .ny-row:first-of-type { border-top: 0; }
+.needs-you .ny-t { font-weight: 700; font-size: 15px; }
+.tool-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+.tool-p { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; cursor: pointer; min-height: 44px; }
+.tool-p b { display: block; font-size: 15px; } .tool-p span { display: block; font-size: 12px; color: var(--dim); margin-top: 2px; line-height: 1.35; }
+.tool-p.active { border-color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }

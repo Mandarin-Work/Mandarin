@@ -30,13 +30,14 @@ import * as SL from './shiftlog.js';
 import * as SW from './swaplog.js';
 import * as MOOD from './moods.js';
 import * as CLOUD from './cloudparts.js';
+import * as CRED from './creds.js';
 import * as MV from './month-ui.js';
 import * as TV from './team-ui.js';
 import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://amaerys.github.io/citrus-maxima/';
@@ -78,9 +79,19 @@ function renderUpdate() {
     h('button', { class: 'btn sm ghost', 'aria-label': 'Later', onClick: () => bar.remove() }, 'Later'));
   document.body.append(bar);
 }
+// idle power budget: html.idle pauses every animation after 20 s without input or while hidden (Mephisto 13.10.0)
+(function idleBudget() {
+  let t = null; const root = document.documentElement;
+  const wake = () => { root.classList.remove('idle'); clearTimeout(t); t = setTimeout(() => root.classList.add('idle'), 20000); };
+  for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) addEventListener(ev, wake, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(t); root.classList.add('idle'); } else wake(); });
+  wake();
+})();
 async function boot() {
   await store.init().catch(e => console.warn('device store', e));   // IndexedDB's copy (two slots, other tabs) before the first screen
-  G.loadSeen(Object.keys(S().rotas || {}).length > 0 && !store.needsMerge());   // which Drive files this device already holds
+  G.loadSeen(Object.keys(S().rotas || {}).length > 0 && !store.needsMerge());
+  // simple by default for someone new (not using the owner's other apps): Nurses and Career start hidden
+  if (!S().settings.custom && !family() && !Object.keys(S().rotas || {}).length) store.update(x => CZ.applyPreset(x, 'simple'), { remote: false });   // which Drive files this device already holds
   applyTheme(); watchSheets();
   rt.rotaMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   for (const b of document.querySelectorAll('nav.tabs button')) b.addEventListener('click', () => go(b.dataset.view));
@@ -856,6 +867,7 @@ function renderToday() {
   const nudge = rotaReminderCard(); if (nudge) main.push(nudge);
   const md = myDay(s, now), { info, today } = md;
   if (loaded) main.push(heroCard(now, md));
+  if (loaded && s.me) { const rg = todayRings(now); if (rg) main.push(rg); const ny = needsYou(now); if (ny) main.push(ny); }
   // Everything below the hero is ranked by what matters right now; the top few stay open, the rest fold into "More for today".
   const tailLive = md.overnightTail && now < md.overnightTail.window.end;
   const working = (!!today && now >= today.window.start && now < today.window.end) || !!tailLive, soon = !!today && now < today.window.end, ranked = [];
@@ -884,6 +896,46 @@ function renderToday() {
     h('div', { class: 'ck-col' }, h('div', { class: 'ck-head' }, h('h2', {}, 'Calendar'), h('button', { class: 'btn sm ghost', onClick: () => show('calendar') }, 'Open')), ...[renderRota({ compact: true })].flat().filter(Boolean)),
     h('div', { class: 'ck-col' }, ...col3.map(r => r.el), ...side, ...[TV.renderTeam({ compact: true })].flat().filter(Boolean)));
   return h('div', { class: 'cols' }, h('div', {}, ...main), h('div', {}, ...side));
+}
+// ── calm Today (Zest 1.2.0): after "what's next" (the hero), how today stands as rings, then at most three things that need you,
+// worst first, each with one action; every other card waits under "More for today".
+function ring(value, goal, label, sub, tone = '') {
+  const r = 22, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, goal ? value / goal : 0));
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 56 56'); svg.setAttribute('aria-hidden', 'true'); svg.classList.add('ring-svg');
+  svg.innerHTML = `<circle cx="28" cy="28" r="${r}" class="rg-track"/><circle cx="28" cy="28" r="${r}" class="rg-fill ${tone}" stroke-dasharray="${(f * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 28 28)"/>`;
+  return h('div', { class: 'ring', role: 'img', 'aria-label': `${label}: ${sub}` }, h('div', { class: 'rg-wrap' }, svg, h('b', {}, String(Math.round(value)))), h('div', { class: 'rg-l' }, label), h('div', { class: 'rg-s' }, sub));
+}
+function todayRings(now) {
+  let st; try { st = HUB.buildStatus(S(), now); } catch { return null; }
+  const m = Object.fromEntries((st.metrics || []).map(x => [x.key, x]));
+  const out = [];
+  if (m['week-hours']) { const w = m['week-hours'], g = w.goal || 48; out.push(ring(w.value, g, 'This week', w.value > g ? `${Math.round(w.value - g)} h over ${g}` : `${Math.round(w.value)} of ${g} h`, w.value > g ? 'over' : '')); }
+  if (m['shifts-left']) { const y = now.getFullYear(), mo = now.getMonth(), dim = new Date(y, mo + 1, 0).getDate(); let total = 0; for (let d = 1; d <= dim; d++) if (myDay(S(), new Date(y, mo, d, 12)).today?.window) total++; const left = m['shifts-left'].value; out.push(ring(total - left, Math.max(1, total), 'Month', `${total - left} of ${total} shifts done`)); }
+  if (m['nights-month']) out.push(ring(m['nights-month'].value, Math.max(8, m['nights-month'].value), 'Nights', `${m['nights-month'].value} this month`, 'night'));
+  if (m['shift-rating']) out.push(ring(m['shift-rating'].value, 5, 'How shifts felt', `${m['shift-rating'].value} of 5 this month`, 'mood'));
+  return out.length ? h('div', { class: 'card rings-card', 'aria-label': 'How today stands' }, h('div', { class: 'rings' }, out.slice(0, 4))) : null;
+}
+function needsYou(now) {
+  const s = S(), items = [];
+  const add = (rank, text, sub, label, run) => items.push({ rank, el: h('div', { class: 'ny-row' }, h('div', { class: 'grow' }, h('div', { class: 'ny-t' }, text), sub ? h('div', { class: 'tiny dim' }, sub) : null), h('button', { class: 'btn sm', onClick: run }, label)) });
+  try { const n = inboxItems().length; if (n) add(95, `${n} proposal${n > 1 ? 's' : ''} from Claude`, 'Postings, swaps or nurse notes to take or dismiss', 'Review', () => document.querySelector('.inbox-row')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) || (getUi()[UI_MORE] || setUi({ [UI_MORE]: true }), render())); } catch {}
+  try { const u = SL.unlogged(s, now, 3)[0]; if (u) add(70, 'How was your last shift?', `${u.entry?.code || ''} · ${fmtDateShort(fromKey(u.key.slice(0, 10)))}`.trim(), 'Rate', () => DU.logSheet(u.key)); } catch {}
+  try { const due = CRED.dueSoon(s, now, 30); if (due.length) add(due[0].days < 0 ? 99 : 80, due[0].days < 0 ? `${due[0].name || due[0].kind} has expired` : `${due[0].name || due[0].kind} expires in ${due[0].days} days`, due.length > 1 ? `and ${due.length - 1} more` : 'Renew before it lapses', 'Open', () => go('career', 'licences')); } catch {}
+  try { if (PU.todayScore(false) >= 80) add(85, 'Nurses not posted yet', 'Your site still needs its postings', 'Post', () => go('nurses')); } catch {}
+  try { const w = HUB.buildStatus(s, now).metrics.find(x => x.key === 'week-hours'); if (w && w.goal && w.value > w.goal) add(60, `${Math.round(w.value - w.goal)} h over ${w.goal} h this week`, 'The labour-law check has the details', 'See', () => go('month')); } catch {}
+  if (!items.length) return null;
+  items.sort((a, b) => b.rank - a.rank);
+  const top = items.slice(0, 3);
+  return h('div', { class: 'card needs-you' }, h('div', { class: 'row' }, h('div', { class: 'title' }, 'Needs you'), items.length > 3 ? h('span', { class: 'tiny dim' }, `${items.length - 3} more below`) : null), top.map(x => x.el));
+}
+/** Tools: three presets decide which tabs and Today cards are on. Simple for someone who only needs shifts; Everything for the owner. */
+function toolsCard() {
+  const cur = CZ.presetOf(S());
+  const pick = (k) => { store.update(x => CZ.applyPreset(x, k)); toast(`${CZ.PRESETS[k].label}: ${CZ.PRESETS[k].says}`, 'ok'); render(); };
+  return h('div', { class: 'card tools-card' }, h('div', { class: 'title' }, 'Tools'), h('div', { class: 'tiny dim' }, 'How much Opus shows. You can still hide or show single tabs and cards under Customise.'),
+    h('div', { class: 'tool-presets', role: 'group', 'aria-label': 'Tools preset' }, Object.entries(CZ.PRESETS).map(([k, p]) =>
+      h('button', { class: `tool-p ${cur === k ? 'active' : ''}`, 'aria-pressed': String(cur === k), onClick: () => pick(k) }, h('b', {}, p.label), h('span', {}, p.says)))));
 }
 /** Proposals from the Claude inbox (postings, swaps, nurse notes): Take or dismiss, never applied on their own. */
 function proposalsCard() {
@@ -1753,7 +1805,7 @@ function exportIcs(from) {
 function renderMore() {
   const s = S();
   // the look of the app comes first: it is what people open Settings for most
-  const out = [h('h1', {}, 'Settings'), h('div', { class: 'card' }, uiPicker()), customiseCard()];
+  const out = [h('h1', {}, 'Settings'), h('div', { class: 'card' }, uiPicker()), toolsCard(), customiseCard()];
   const signed = G.isSignedIn();
   const cid = h('input', { type: 'text', value: s.settings.clientId, placeholder: '1234567890-xxxx.apps.googleusercontent.com', spellcheck: false, 'aria-label': 'OAuth client ID' });
   out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Google'),

@@ -22,7 +22,9 @@ export async function page(browser, { width = 390, height = 844, time = '2026-11
   p.on('pageerror', e => { if (!/sandboxed|about:srcdoc/.test(e.message)) errors.push(e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|googleapis|gsi|fonts|sandboxed|about:srcdoc/.test(m.text())) errors.push(m.text()); });
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
-  if (seed) await p.addInitScript((s) => { if (!localStorage.getItem('mandarin.state.v1')) localStorage.setItem('mandarin.state.v1', JSON.stringify(s)); }, seed);
+  if (seed) await p.addInitScript((s) => { if (!localStorage.getItem('mandarin.state.v1')) localStorage.setItem('mandarin.state.v1', JSON.stringify({ ...s, settings: { ...(s.settings || {}), custom: { preset: 'everything', ...(s.settings?.custom || {}) } } })); }, seed);
+  // the browser tests walk every tab: start with the Everything preset (a brand-new user gets Simple, which hides Nurses and Career)
+  else await p.addInitScript(() => { if (!localStorage.getItem('mandarin.state.v1')) localStorage.setItem('mandarin.state.v1', JSON.stringify({ settings: { custom: { preset: 'everything' } } })); });
   return { p, ctx, errors };
 }
 // "me" is picked from the real file at run time, so no real name or staff ID is ever written in this repo:
